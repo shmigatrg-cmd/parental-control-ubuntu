@@ -1,0 +1,11 @@
+# Хранить текст с LF — чтобы .sh и .py не ломались при переносе на Linux
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.kt text eol=lf
+*.kts text eol=lf
+*.md text eol=lf
+*.png binary
+*.jpg binary
+*.apk binary
+*.jks binary

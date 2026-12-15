@@ -1,0 +1,41 @@
+# Gradle / Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/captures/
+
+# Локальный ключ подписи — не публикуется
+android/app/keystore/
+
+# Готовые сборки: в репозитории только последняя
+apk/*
+!apk/parental-control-1.7.0-debug.apk
+
+# Личные заметки и служебные файлы
+AGENTS.md
+docs/WORKLOG.md
+docs/agents/
+.tmp/
+.tmpstate/
+.edge-prof/
+plugin-audits/
+
+# Посторонние файлы, лежавшие в папке
+parental-control/
+api.mjs
+apijar.mjs
+dbg.mjs
+dbg2.mjs
+mobile.mjs
+mobilejar.mjs
+resolve.mjs
+ex.err
+ex.html
+headers.tmp
+ozon1.html
+*.log
+.DS_Store
+Thumbs.db
