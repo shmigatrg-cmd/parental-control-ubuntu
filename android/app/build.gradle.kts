@@ -14,8 +14,8 @@ android {
         applicationId = "com.parental.remote"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.7.0"
+    versionCode = 9
+    versionName = "1.8.0"
     }
 
     // Подпись: если рядом лежит локальный ключ (keystore/parental.jks и

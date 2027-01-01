@@ -17,10 +17,10 @@ Homedroid (Android, Alpine)            Ноутбук (Ubuntu)
 
 ## Статус
 
-**Шаги 2–6 из 8 — готово:** HTTP-API со всеми эндпоинтами (проверено mock-SSH),
-SSH-клиент Ed25519 + TOFU, Bearer-токен, allowlist, аудит, генерация SSH-ключа,
-упаковка в двух вариантах (родной модуль `apps.json` и контейнер/Dockerfile).
-Осталось: установка на телефон с Homedroid и end-to-end проверка.
+**Шаги 2–7 из 8 — готово:** HTTP-API, SSH-клиент Ed25519 + TOFU, Bearer-токен,
+allowlist, аудит, генерация SSH-ключа, упаковка (родной модуль `apps.json` и
+контейнер/Dockerfile, образ в GHCR) и эта инструкция. Осталась проверка
+end-to-end на реальных телефоне и ноутбуке (шаг 8).
 
 ## Решения
 
@@ -52,79 +52,62 @@ HD-PCU/
   README.md               этот файл
 ```
 
-## Запуск локально (для проверки)
+## Что нужно
+
+- **Ноутбук** Ubuntu с `parental-agent` и агентом `pctl` **версии 1.6.0 или новее**
+  (команды `--envelope`, `ping`, `batch`, `setup-access`, `--audit-log`) и работающим
+  `sshd` (порт 22).
+- **Телефон** с Homedroid ([sudiptacmd/homedroid](https://github.com/sudiptacmd/homedroid));
+  HD-PCU ставится одним из двух способов ниже.
+- Телефон и ноутбук в **одной локальной сети** (или есть маршрут между ними).
+- Для доступа к API плагина извне — **Tailscale на телефоне** (Homedroid-овский
+  tailscaled в userspace; ноутбуку Tailscale не нужен).
+
+## Установка
+
+### Шаг 1. Обновить агент на ноутбуке до 1.6.0
+
+Проще всего — поставить APK **1.8.0** из репозитория (в нём уже лежит `pctl` 1.6.0)
+и в приложении нажать **«Установить или обновить агент»**. Либо вручную на ноутбуке:
 
 ```bash
-cd HD-PCU
-HD_PCU_DATA=./.data python3 server.py
-# в другом терминале:
-TOKEN=$(cat ./.data/token)
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/ping
+git clone https://github.com/shmigatrg-cmd/parental-control-ubuntu.git /tmp/parental-control-ubuntu
+sudo bash /tmp/parental-control-ubuntu/server/install.sh
 ```
 
-Без настроенного SSH ответ будет `{"ok":true,"data":{"service":"hd-pcu",…,
-"agent":{"configured":false,"reachable":false,…}}}`. При первом запуске в
-`$HD_PCU_DATA` появятся `token`, `id_ed25519(.pub)`, `audit.log`. Для SSH-клиента
-нужны `paramiko` и `cryptography` (в Alpine: `apk add py3-paramiko`).
-
-Тесты (только стандартная библиотека, для `test_setup.py` — `cryptography`):
+Проверка:
 
 ```bash
-python3 HD-PCU/tests/test_skeleton.py
-python3 HD-PCU/tests/test_api.py
-python3 HD-PCU/tests/test_auth.py
-python3 HD-PCU/tests/test_setup.py
+sudo pctl --envelope ping
+# {"ok": true, "data": {"service": "pctl", "version": "1.6.0", "hostname": "…"}, …}
 ```
 
-## Настройки
+Если версия ниже 1.6.0 — плагин её не примет (`agent_outdated`). Прежний `sshd`
+менять не нужно.
 
-Файл `$HD_PCU_DATA/config.json` (по умолчанию `/var/lib/hd-pcu/config.json`),
-переменные окружения имеют приоритет.
+### Шаг 2. Установить HD-PCU на телефон
 
-| Переменная | Ключ config.json | По умолчанию |
-|---|---|---|
-| `HD_PCU_HOST` | `listen_host` | `0.0.0.0` |
-| `HD_PCU_PORT` | `listen_port` | `8787` |
-| `PCU_SSH_HOST` | `ssh_host` | — (нужно указать IP ноутбука) |
-| `PCU_SSH_PORT` | `ssh_port` | `22` |
-| `PCU_SSH_USER` | `ssh_user` | `pcu` |
-| `PCU_SSH_KEY` | `ssh_key` | если не задан — `$HD_PCU_DATA/id_ed25519` |
-| `PCU_USER` | `managed_user` | `kid` |
-| `PCU_TOKEN` | `api_token` | если не задан — из `$HD_PCU_DATA/token` |
-| `HD_PCU_PCTL` | `pctl_path` | `/opt/parental/pctl.py` |
-| `HD_PCU_DATA` | — | `/var/lib/hd-pcu` |
-| `HD_PCU_AUDIT_LOG` | `audit_log` | `$HD_PCU_DATA/audit.log` |
+#### Вариант A — родной модуль Homedroid (Alpine)
 
-Первое подключение к ноутбуку сохраняет отпечаток его SSH-ключа в
-`$HD_PCU_DATA/known_hosts.json`; при смене ключа соединение отклоняется.
-
-## Установка в Homedroid
-
-Homedroid — https://github.com/sudiptacmd/homedroid. Его штатные модули описаны
-записями в `app/src/main/assets/apps.json` внутри APK; «свои» модули пользователь
-добавляет как OCI-контейнеры (Modules → Add container). Поэтому есть два пути.
-
-### Вариант A — родной модуль Homedroid (Alpine)
+Homedroid не умеет добавлять свои Alpine-модули из интерфейса: список модулей —
+это `app/src/main/assets/apps.json` внутри APK.
 
 1. Возьмите `HD-PCU/apps.json` — массив с одной записью `hd-pcu`
-   (`id`, `port: 8787`, `install`/`uninstall`/`run`/`env`/`data`).
+   (`id`, `port: 8787`, `install`, `uninstall`, `run`, `env`, `data`).
 2. Скопируйте запись в `app/src/main/assets/apps.json` вашей сборки Homedroid
    (в конец массива) — свой форк или PR в `sudiptacmd/homedroid`.
-3. Соберите Homedroid и установите APK. В разделе **Modules** появится карточка
-   **HD-PCU**. Кнопка **Install** скачает `HD-PCU` из репозитория
-   (`.../archive/refs/heads/main.tar.gz`), поставит `python3` и `py3-paramiko` и
-   положит код в `/opt/hd-pcu`. Если репозиторий форкнут — поправьте URL (и при
-   желании ветку/тег вместо `main`) в поле `install` записи `apps.json`.
-4. **Start** — сервер слушает `0.0.0.0:8787`; данные (токен, ключ, конфиг, аудит)
-   лежат в `/var/lib/hd-pcu`.
+3. Соберите Homedroid и установите APK. В **Modules** появится карточка **HD-PCU**.
+   **Install** скачает `HD-PCU` из репозитория (`…/archive/refs/heads/main.tar.gz`),
+   поставит `python3` и `py3-paramiko`, положит код в `/opt/hd-pcu`.
+   Если репозиторий форкнут — поправьте URL (и при желании ветку/тег) в поле
+   `install` записи.
+4. **Start** — сервер слушает `0.0.0.0:8787`; данные (токен, ключ, конфиг, аудит) —
+   в `/var/lib/hd-pcu`.
 
-Homedroid передаёт процессу `env` из записи: `HD_PCU_DATA`, `HD_PCU_HOST`,
-`HD_PCU_PORT`.
+#### Вариант B — контейнер (Modules → Add container)
 
-### Вариант B — контейнер (Modules → Add container)
-
-Образ собирает GitHub Actions (`.github/workflows/hd-pcu-image.yml`) и публикует
-в GHCR: `ghcr.io/shmigatrg-cmd/hd-pcu:latest` (linux/amd64 и linux/arm64).
+Образ собирает GitHub Actions и публикует в GHCR:
+`ghcr.io/shmigatrg-cmd/hd-pcu:latest` (linux/amd64 и linux/arm64, публичный).
 В Homedroid: **Modules → Add container** → вставьте Compose-фрагмент:
 
 ```yaml
@@ -142,53 +125,203 @@ services:
 
 Homedroid берёт первый сервис, порт 8787, именованный том `hd-pcu-data`
 (→ `/var/lib/hd-pcu`) и переменные окружения. Сеть у контейнера общая с телефоном,
-поэтому отдельного «проброса» портов нет: плагин сам слушает 8787. Если пакет
-GHCR закрыт (private) — добавьте registry-логин GHCR в Homedroid либо сделайте
-пакет публичным (Packages → hd-pcu → Package settings → Change visibility → Public).
+поэтому отдельного проброса портов нет: плагин сам слушает 8787. Свои контейнеры
+Homedroid обновляет по кнопке **Update** (том с данными сохраняется).
 
-### Первичная настройка (токен, ключ, IP ноутбука)
+### Шаг 3. Первый запуск: токен и SSH-ключ
 
-При первом запуске (оба варианта) плагин сам создаёт в `$HD_PCU_DATA`:
+При первом запуске (оба варианта) плагин сам создаёт в `$HD_PCU_DATA`
+(`/var/lib/hd-pcu`):
 
 | Файл | Что |
 |---|---|
 | `token` | Bearer-токен API, `0600`; один раз печатается в лог модуля |
 | `id_ed25519` | приватный SSH-ключ Ed25519, `0600` |
 | `id_ed25519.pub` | публичный ключ |
-| `known_hosts.json` | отпечаток ключа ноутбука (TOFU) |
+| `known_hosts.json` | отпечаток ключа ноутбука (TOFU; появится после первого подключения) |
 | `audit.log` | аудит HTTP-вызовов (JSONL) |
 
-1. Токен и публичный ключ видны в логе модуля (Homedroid → логи) и через API:
-   ```bash
-   TOKEN=$(cat /var/lib/hd-pcu/token)
-   curl -H "Authorization: Bearer $TOKEN" http://<телефон>:8787/api/setup
-   # → public_key, fingerprint, ssh_host, ssh_user, managed_user, pctl_path
-   ```
-2. На ноутбуке, от root:
-   ```bash
-   sudo pctl setup-access --user pcu \
-     --key "ssh-ed25519 AAAA… hd-pcu@phone" \
-     --from 192.168.1.0/24
-   ```
-   Команда создаёт пользователя `pcu` (если нужно), кладёт ключ в
-   `~pcu/.ssh/authorized_keys` и пишет `/etc/sudoers.d/parental-plugin` — только на
-   `pctl`. Ключ из `/api/setup` — публичная часть, её и передавайте.
-3. Укажите IP ноутбука — `PCU_SSH_HOST` в окружении или `ssh_host` в
-   `$HD_PCU_DATA/config.json`:
-   ```json
-   {"ssh_host": "192.168.1.50", "ssh_user": "pcu", "managed_user": "kid"}
-   ```
-   (порт SSH — `ssh_port`, по умолчанию 22; путь агента — `pctl_path`).
-4. Перезапустите модуль и проверьте:
-   ```bash
-   curl -s -H "Authorization: Bearer $TOKEN" http://<телефон>:8787/api/ping
-   ```
-   `agent.reachable: true`, `agent.version: "1.6.0"`. При первом подключении
-   плагин запоминает ключ ноутбука в `known_hosts.json`; если ключ на ноутбуке
-   сменится, соединение будет отклонено до удаления записи.
+Где посмотреть:
 
-TLS нет — API рассчитан на LAN и Tailscale; не публикуйте порт плагина в интернет
-напрямую. Скриншоты и токен не логируются; см. [docs/SECURITY.md](../docs/SECURITY.md).
+- **лог модуля**: Homedroid → карточка модуля → логи. Там строки
+  `Создан API-токен HD-PCU: …`, `Создан SSH-ключ …` и публичный ключ
+  `ssh-ed25519 AAAA… hd-pcu@phone`;
+- **терминал Homedroid** (или SSH к телефону, порт 8022):
+  `cat /var/lib/hd-pcu/token` и `cat /var/lib/hd-pcu/id_ed25519.pub`
+  (для контейнера — из лога модуля);
+- **через API** в LAN:
+  ```bash
+  TOKEN=$(cat /var/lib/hd-pcu/token)
+  curl -H "Authorization: Bearer $TOKEN" http://<ip-телефона>:8787/api/setup
+  ```
+  → `public_key`, `fingerprint`, `ssh_host`, `ssh_user`, `managed_user`, `pctl_path`.
+
+Сохраните токен в менеджере паролей — он нужен для всех запросов.
+
+### Шаг 4. Разрешить плагину доступ к ноутбуку
+
+На ноутбуке (от root/админа), подставив публичный ключ из шага 3:
+
+```bash
+sudo pctl setup-access --user pcu \
+  --key "ssh-ed25519 AAAA… hd-pcu@phone" \
+  --from 192.168.1.0/24
+```
+
+Команда:
+
+1. создаёт пользователя `pcu`, если его ещё нет (`useradd -m -s /bin/bash pcu`);
+2. создаёт `~/.ssh` (`0700`) и дописывает ключ в `~pcu/.ssh/authorized_keys`
+   (`0600`, владелец `pcu`); повторный запуск ничего не дублирует;
+3. пишет `/etc/sudoers.d/parental-plugin`:
+   `pcu ALL=(root) NOPASSWD: /opt/parental/pctl.py, /opt/parental/pctl, /usr/local/bin/pctl`
+   (полный sudo пользователю `pcu` не выдаётся), проверяя файл через `visudo -cf`;
+4. сообщает `pubkey_authentication` из `sshd -T`.
+
+`--from` ограничивает адреса, с которых принимается ключ (подсеть LAN; телефон
+может менять IP в пределах подсети). Пароль SSH не используется.
+
+Проверки на ноутбуке:
+
+```bash
+sudo -l -U pcu | grep -i pctl          # NOPASSWD только на pctl
+sshd -T | grep -i pubkeyauthentication # должно быть yes
+sudo cat /home/pcu/.ssh/authorized_keys
+```
+
+Если `pubkey_authentication` не `yes`, включите `PubkeyAuthentication yes` в
+`/etc/ssh/sshd_config.d/…` и перезапустите `sshd` (`sudo systemctl reload ssh`).
+Авторизованные ключи Ubuntu по умолчанию читает из `~/.ssh/authorized_keys` —
+менять `AuthorizedKeysFile` не нужно.
+
+### Шаг 5. Указать IP ноутбука и проверить по LAN
+
+IP ноутбука в LAN: `hostname -I`. Задайте его в окружении модуля
+(`PCU_SSH_HOST`) или в `$HD_PCU_DATA/config.json`:
+
+```json
+{"ssh_host": "192.168.1.50", "ssh_user": "pcu", "managed_user": "kid"}
+```
+
+Перезапустите модуль (Stop/Start или restart контейнера) и проверьте с телефона
+или компьютера в той же LAN:
+
+```bash
+TOKEN=$(cat /var/lib/hd-pcu/token)   # или тот, что сохранили
+curl -s -H "Authorization: Bearer $TOKEN" http://<ip-телефона>:8787/api/ping
+```
+
+Ожидается `"agent": {"configured": true, "reachable": true, "version": "1.6.0"}`.
+`configured: false` — не заданы `ssh_host`/ключ; `reachable: false` — смотрите
+`error` и раздел «Если что-то не работает». Затем:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "http://<ip-телефона>:8787/api/status?user=kid"
+```
+
+— в `data.users` должно прийти состояние учётной записи ребёнка.
+
+### Шаг 6. Доступ извне через Tailscale
+
+1. На телефоне: Homedroid → **Tailscale** → включить и войти по ссылке (если
+   используете свой Headscale — укажите его адрес в настройках Tailscale).
+   Телефон получит адрес `100.x.y.z` (и имя MagicDNS, если включён).
+2. Homedroid-овский tailscaled работает в userspace и **пробрасывает подключения
+   на адрес телефона в tailnet на `127.0.0.1` с тем же портом** — поэтому модуль
+   на 8787 доступен как `http://100.x.y.z:8787` (или `http://<имя>:8787`).
+   Ноутбук в tailnet добавлять не нужно: плагин сам ходит к нему по LAN-IP.
+3. С любого устройства в вашем tailnet:
+   ```bash
+   curl -s -H "Authorization: Bearer $TOKEN" http://100.x.y.z:8787/api/ping
+   ```
+   Токен берётся на телефоне (лог/Terminal) — сохраните его один раз.
+
+Если хотите закрыть LAN-доступ и оставить только Tailscale, задайте
+`HD_PCU_HOST=127.0.0.1`: проброс tailnet всё равно приходит на loopback.
+Не публикуйте порт 8787 в интернет напрямую — для этого и нужен Tailscale
+(вход в API всё равно защищён токеном).
+
+### Шаг 7. Проверка end-to-end
+
+```bash
+# состояние
+curl -s -H "Authorization: Bearer $TOKEN" "http://<адрес>:8787/api/status?user=kid"
+
+# добавить 15 минут
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"minutes": 15, "user": "kid"}' http://<адрес>:8787/api/time/add
+
+# снимок экрана (base64 PNG в data.image)
+curl -s -H "Authorization: Bearer $TOKEN" "http://<адрес>:8787/api/screen/shot?user=kid"
+
+# запрещённая команда — 403
+curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"command":"id"}' http://<адрес>:8787/api/exec
+```
+
+## Если что-то не работает
+
+| Симптом / `code` | Причина | Что сделать |
+|---|---|---|
+| `401 unauthorized` | нет/неверный заголовок `Authorization: Bearer …` | проверьте токен в `$HD_PCU_DATA/token` (или `PCU_TOKEN`); после смены токена перезапустите модуль |
+| `503 not_configured` | не заданы `ssh_host` или ключ | IP ноутбука в `PCU_SSH_HOST` / `config.json`; ключ — `PCU_SSH_KEY` или `$HD_PCU_DATA/id_ed25519` |
+| `502 ssh_unreachable` / `504 timeout` | телефон не видит ноутбук | тот же ли Wi-Fi/подсеть; на ноутбуке `systemctl status ssh`; `nc -vz <ip> 22` с телефона (терминал Homedroid) |
+| `502 ssh_auth_failed` | ключ не в `authorized_keys` или не тот пользователь | повторите `pctl setup-access` с актуальным публичным ключом; проверьте `ssh_user` (по умолчанию `pcu`) |
+| `502 host_key_changed` | SSH-ключ ноутбука сменился | проверьте `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` на ноутбуке и удалите запись из `$HD_PCU_DATA/known_hosts.json` |
+| `502 agent_missing` | нет `pctl` по `pctl_path` | установите агент (`sudo bash server/install.sh`) или укажите `HD_PCU_PCTL` |
+| `502 agent_outdated` | агент < 1.6.0 | обновите агент (шаг 1) |
+| `502 sudo_required` | нет NOPASSWD для pctl | выполните `sudo pctl setup-access --user pcu --key "…"` |
+| `500 key_error` | не создался SSH-ключ | смотрите лог модуля: нужна `cryptography` (ставится с `py3-paramiko`) |
+| число `400/404` в `code` | ошибка агента (параметры, нет пользователя/лимита) | смотрите текст `error`; проверьте `user` |
+| `404 not found` / `405` | нет такого эндпоинта / метода | сверьтесь с таблицей HTTP-API |
+| порт 8787 занят | конфликт | смените `HD_PCU_PORT` и порт карточки/Compose |
+| нет карточки HD-PCU (вариант A) | запись не попала в сборку Homedroid | проверьте, что `apps.json` скопирован до сборки APK |
+| контейнер не тянет образ | нет сети до GHCR или пакет закрыт | проверьте интернет на телефоне; пакет `hd-pcu` в GHCR должен быть public или добавьте registry-логин |
+
+## Запуск локально (для проверки)
+
+```bash
+cd HD-PCU
+HD_PCU_DATA=./.data python3 server.py
+# в другом терминале:
+TOKEN=$(cat ./.data/token)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/ping
+```
+
+Без настроенного SSH ответ будет `{"ok":true,"data":{"service":"hd-pcu",…,
+"agent":{"configured":false,"reachable":false,…}}}`. Для SSH-клиента нужны
+`paramiko` и `cryptography` (в Alpine: `apk add py3-paramiko`).
+
+Тесты (только стандартная библиотека, для `test_setup.py` — `cryptography`):
+
+```bash
+python3 HD-PCU/tests/test_skeleton.py
+python3 HD-PCU/tests/test_api.py
+python3 HD-PCU/tests/test_auth.py
+python3 HD-PCU/tests/test_setup.py
+```
+
+## Настройки
+
+Файл `$HD_PCU_DATA/config.json` (по умолчанию `/var/lib/hd-pcu/config.json`),
+переменные окружения имеют приоритет.
+
+| Переменная | Ключ config.json | По умолчанию |
+|---|---|---|
+| `HD_PCU_HOST` | `listen_host` | `0.0.0.0` (только Tailscale — `127.0.0.1`) |
+| `HD_PCU_PORT` | `listen_port` | `8787` |
+| `PCU_SSH_HOST` | `ssh_host` | — (нужно указать IP ноутбука) |
+| `PCU_SSH_PORT` | `ssh_port` | `22` |
+| `PCU_SSH_USER` | `ssh_user` | `pcu` |
+| `PCU_SSH_KEY` | `ssh_key` | если не задан — `$HD_PCU_DATA/id_ed25519` |
+| `PCU_USER` | `managed_user` | `kid` |
+| `PCU_TOKEN` | `api_token` | если не задан — из `$HD_PCU_DATA/token` |
+| `HD_PCU_PCTL` | `pctl_path` | `/opt/parental/pctl.py` |
+| `HD_PCU_DATA` | — | `/var/lib/hd-pcu` |
+| `HD_PCU_AUDIT_LOG` | `audit_log` | `$HD_PCU_DATA/audit.log` |
+
+Первое подключение к ноутбуку сохраняет отпечаток его SSH-ключа в
+`$HD_PCU_DATA/known_hosts.json`; при смене ключа соединение отклоняется.
 
 ## HTTP-API
 
@@ -198,15 +331,11 @@ TLS нет — API рассчитан на LAN и Tailscale; не публику
 `Authorization: Bearer <токен>`. Без него или с неверным токеном — `401`
 `{"ok": false, "code": "unauthorized"}`.
 
-Пример:
-
-```bash
-TOKEN=$(cat /var/lib/hd-pcu/token)
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/status?user=kid
-```
-
-Если пользователь не указан, берётся `managed_user` из конфига (по умолчанию
-`kid`). Тело POST-запросов — JSON-объект.
+При ошибке агента возвращается её числовой код (`400/403/404/500/502`);
+ошибки плагина — строка (`bad_request`, `method_not_allowed`, `not_found`,
+`internal_error`, `unauthorized`, `forbidden`, `key_error`, `not_configured`,
+`ssh_unreachable`, `ssh_auth_failed`, `host_key_changed`, `agent_missing`,
+`agent_outdated`, `sudo_required`, `timeout`).
 
 | Эндпоинт | Метод | Параметры | Действие |
 |---|---|---|---|
@@ -225,11 +354,8 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/status?user=kid
 | `/api/power` | POST | `{"action": "shutdown"\|"reboot"\|"logout", "user": "kid"}` | `power` / `logout` |
 | `/api/exec` | POST | — | всегда `403 forbidden`: произвольные команды запрещены |
 
-Коды `code`: у ошибок агента — его числовой код (`400/403/404/500/502`), у ошибок
-плагина — строка (`bad_request`, `method_not_allowed`, `not_found`, `internal_error`,
-`unauthorized`, `forbidden`, `key_error`,
-`not_configured`, `ssh_unreachable`, `ssh_auth_failed`, `host_key_changed`,
-`agent_missing`, `agent_outdated`, `sudo_required`, `timeout`).
+Если пользователь не указан, берётся `managed_user` из конфига (по умолчанию
+`kid`). Тело POST-запросов — JSON-объект.
 
 ### Allowlist и аудит
 
@@ -244,3 +370,21 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/status?user=kid
   `error`, `duration_ms`. Токен в лог не пишется.
 - На ноутбуке каждый вызов pctl дополнительно попадает в аудит агента
   (`/var/log/parental/audit.log`, см. [docs/API.md](../docs/API.md)).
+
+## Обновление и бэкап
+
+- **Родной модуль:** переустановите модуль (Install заново) — код обновится из
+  репозитория, данные в `/var/lib/hd-pcu` сохранятся. Настройте бэкап модуля в
+  Homedroid (**Backups** → `/var/lib/hd-pcu`).
+- **Контейнер:** **Update** на карточке подтянет новый образ; том `hd-pcu-data`
+  сохраняется.
+- Если потеряли доступ: удалите `$HD_PCU_DATA/token` и перезапустите модуль —
+  токен создастся заново и появится в логе. Для нового SSH-ключа удалите
+  `id_ed25519`/`id_ed25519.pub` и заново выполните `pctl setup-access`.
+
+## Безопасность
+
+Подробно — [docs/SECURITY.md](../docs/SECURITY.md) и [docs/API.md](../docs/API.md):
+отдельный пользователь `pcu`, sudo только на `pctl`, ключ Ed25519 в приватном
+файле `0600`, Bearer-токен, allowlist, аудит на телефоне и ноутбуке, TOFU-проверка
+ключа сервера. Не публикуйте порт 8787 в интернет напрямую.

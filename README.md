@@ -68,6 +68,15 @@
 - на ноутбуке приложению разрешён `sudo` **только** на один файл — `/opt/parental/pctl.py`,
   полный root не выдаётся.
 
+**Плагин для Homedroid**
+- [HD-PCU](HD-PCU/README.md) — HTTP-сервер на телефоне: запросы с Bearer-токеном
+  превращаются в команды `pctl` на ноутбуке по SSH;
+- вход по ключу Ed25519 (пользователь `pcu`, без пароля), доступ по LAN, снаружи —
+  через Tailscale на телефоне; ноутбук Tailscale не использует;
+- в комплекте: запись для родного модуля Homedroid (`apps.json`), контейнерный
+  вариант (`Dockerfile`, образ в GHCR), описание API ([docs/API.md](docs/API.md))
+  и аудит вызовов.
+
 ## Быстрый старт
 
 ### 1. Ноутбук: включить SSH и узнать адрес
@@ -81,7 +90,7 @@ whoami               # логин администратора
 
 ### 2. Телефон: получить APK
 
-Готовый APK уже собран: **[apk/parental-control-1.7.0-debug.apk](apk/parental-control-1.7.0-debug.apk)** —
+Готовый APK уже собран: **[apk/parental-control-1.8.0-debug.apk](apk/parental-control-1.8.0-debug.apk)** —
 можно сразу перекинуть на телефон и установить (см. [docs/ANDROID.md](docs/ANDROID.md)).
 Сборка подписана постоянным ключом проекта, поэтому следующие версии будут ставиться
 поверх неё как обновление.
@@ -163,6 +172,11 @@ android/                    приложение (Kotlin, Jetpack Compose, JSch)
     data/                   настройки, шифрование, SSH, команды агента
     ui/                     экраны и состояние
   app/build.gradle.kts      сборка; каталог server/ попадает в assets приложения
+HD-PCU/                     плагин для Homedroid (HTTP-API к агенту; см. HD-PCU/README.md)
+  server.py                 HTTP-сервер, Bearer-токен, allowlist, аудит
+  pctl_client.py            SSH-клиент (Ed25519, TOFU) и вызовы pctl
+  apps.json                 запись для родного модуля Homedroid
+  Dockerfile                контейнерный вариант (образ в GHCR)
 .github/workflows/          сборка APK в GitHub Actions
 tools/build.ps1             сборка APK из командной строки Windows
 docs/                       подробные инструкции

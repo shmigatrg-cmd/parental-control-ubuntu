@@ -5,23 +5,23 @@
 
 ## Готовый APK
 
-Актуальная сборка: [`apk/parental-control-1.7.0-debug.apk`](../apk/parental-control-1.7.0-debug.apk)
-(≈10,3 МБ).
+Актуальная сборка: [`apk/parental-control-1.8.0-debug.apk`](../apk/parental-control-1.8.0-debug.apk)
+(≈10,4 МБ).
 
-Что нового в 1.7.0: исправлен снимок экрана на GNOME 45+ (в том числе GNOME 50 из
-Ubuntu 26.04) — агент теперь снимает через портал `org.freedesktop.portal.Screenshot`,
-потому что Shell-интерфейс и `gnome-screenshot` для сторонних вызовов закрыты.
+Что нового в 1.8.0: в APK встроен агент pctl 1.6.0 (команды `ping`, `batch`,
+конверт `--envelope`, аудит `--audit-log`, `setup-access`) и добавлен плагин
+HD-PCU для Homedroid (папка `HD-PCU/`).
 
 | Параметр | Значение |
 |---|---|
 | package | `com.parental.remote.debug` |
-| versionName | `1.7.0-debug`, versionCode 8 |
+| versionName | `1.8.0-debug`, versionCode 9 |
 | minSdk / targetSdk | 26 / 35 |
 | подпись | постоянный ключ проекта (`CN=Parental Control`); ключ в репозиторий не входит |
 | темы | Классическая (4 акцента), iOS, Кибер, Минимализм |
 | иконка | адаптивная + PNG для всех плотностей, из `1.jpeg` |
 | фон | `drawable-nodpi/app_background.jpg` (из `2.jpeg`), только в «Классической» и «Кибере» |
-| встроенный агент | `assets/pctl.py` (v1.5.0, снимок через портал), `assets/install.sh` |
+| встроенный агент | `assets/pctl.py` (v1.6.0), `assets/install.sh` |
 
 Превью тем: [iOS](theme-ios.png), [Кибер](theme-cyber.png), [Минимализм](theme-minimal.png).
 

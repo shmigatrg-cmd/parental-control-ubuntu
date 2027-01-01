@@ -196,3 +196,41 @@ sudo bash uninstall.sh --purge   # убрать всё
 ```
 
 Блокировка сайтов из `/etc/hosts` снимается в любом случае.
+
+## 9. Доступ для плагина HD-PCU (SSH-ключ, пользователь `pcu`)
+
+Плагину HD-PCU не нужен пароль: он подключается по ключу Ed25519 отдельным
+пользователем `pcu`, которому разрешён sudo только на `pctl`. Нужен агент
+**1.6.0+** (проверьте `sudo pctl --envelope ping`).
+
+1. Установите APK 1.8.0 (в нём уже агент 1.6.0) или обновите агент из
+   репозитория: `sudo bash server/install.sh`.
+2. Публичный ключ плагина — в логе модуля HD-PCU (`ssh-ed25519 AAAA… hd-pcu@phone`)
+   или через `GET /api/setup` с Bearer-токеном.
+3. На ноутбуке:
+
+   ```bash
+   sudo pctl setup-access --user pcu \
+     --key "ssh-ed25519 AAAA… hd-pcu@phone" \
+     --from 192.168.1.0/24
+   ```
+
+   Команда создаёт пользователя `pcu` (если нужно), кладёт ключ в
+   `~pcu/.ssh/authorized_keys` (`0600`) и пишет `/etc/sudoers.d/parental-plugin`
+   с NOPASSWD **только на pctl** (файл проверяется через `visudo -cf`). Повторный
+   запуск не дублирует ключ.
+4. Проверка:
+
+   ```bash
+   sudo -l -U pcu | grep -i pctl
+   sshd -T | grep -i pubkeyauthentication
+   sudo cat /home/pcu/.ssh/authorized_keys
+   ```
+
+   Если `pubkeyauthentication` не `yes`, включите `PubkeyAuthentication yes` в
+   `/etc/ssh/sshd_config.d/…` и выполните `sudo systemctl reload ssh`.
+5. Удалить доступ: уберите ключ из `~pcu/.ssh/authorized_keys` (или удалите
+   пользователя `sudo userdel -r pcu`) и файл `/etc/sudoers.d/parental-plugin`.
+
+IP ноутбука для плагина — адрес из `hostname -I` (локальная сеть). Полная
+инструкция по плагину — [HD-PCU/README.md](../HD-PCU/README.md).
