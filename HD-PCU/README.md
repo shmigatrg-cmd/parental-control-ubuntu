@@ -17,10 +17,11 @@ Homedroid (Android, Alpine)            Ноутбук (Ubuntu)
 
 ## Статус
 
-**Шаги 2–7 из 8 — готово:** HTTP-API, SSH-клиент Ed25519 + TOFU, Bearer-токен,
-allowlist, аудит, генерация SSH-ключа, упаковка (родной модуль `apps.json` и
-контейнер/Dockerfile, образ в GHCR) и эта инструкция. Осталась проверка
-end-to-end на реальных телефоне и ноутбуке (шаг 8).
+**Шаги 2–8 — готово (локально):** HTTP-API, SSH-клиент Ed25519 + TOFU,
+Bearer-токен, allowlist, аудит, генерация SSH-ключа, упаковка (родной модуль
+`apps.json` и контейнер/Dockerfile, образ в GHCR), инструкция и локальный
+end-to-end (HTTP → Bearer → SSH → реальный `pctl.py` на mock-SSH «ноутбуке»).
+Осталась проверка на реальных телефоне с Homedroid и ноутбуке — по шагам ниже.
 
 ## Решения
 
@@ -259,6 +260,17 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Authorization: Bearer $TOKE
   -H "Content-Type: application/json" -d '{"command":"id"}' http://<адрес>:8787/api/exec
 ```
 
+Быстрая приёмочная проверка (на ПК или телефоне с Python 3, по LAN или через
+Tailscale):
+
+```bash
+python3 HD-PCU/tools/smoke.py --url http://<адрес>:8787 --token "$TOKEN" --user kid
+```
+
+Скрипт проверяет `/api/ping` (+ доступность ноутбука), `/api/setup`, `/api/status`,
+валидацию, 401 без токена и 403 на `/api/exec`. Ожидаемый итог — «ИТОГ: OK»;
+`--no-agent` — если ноутбук сейчас недоступен.
+
 ## Если что-то не работает
 
 | Симптом / `code` | Причина | Что сделать |
@@ -299,6 +311,7 @@ python3 HD-PCU/tests/test_skeleton.py
 python3 HD-PCU/tests/test_api.py
 python3 HD-PCU/tests/test_auth.py
 python3 HD-PCU/tests/test_setup.py
+python3 HD-PCU/tests/test_e2e.py   # нужны paramiko и cryptography; mock-SSH + реальный pctl.py
 ```
 
 ## Настройки
