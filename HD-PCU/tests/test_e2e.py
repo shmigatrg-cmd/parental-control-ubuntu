@@ -319,6 +319,29 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
         self.assertIn("ИТОГ: OK", proc.stdout)
 
+    def test_ui_and_new_endpoints(self):
+        with urllib.request.urlopen(self.base + "/", timeout=10) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("HD-PCU", response.read().decode("utf-8"))
+
+        status, body = self.call("POST", "/api/enabled/set", {"enabled": True, "user": "kid"})
+        self.assertEqual(status, 200, body)
+
+        status, body = self.call("POST", "/api/apps/limit/set", {
+            "process": "e2e-test", "minutes": 5, "user": "kid",
+        })
+        self.assertEqual(status, 200, body)
+        status, body = self.call("GET", "/api/status?user=kid")
+        limits = body["data"]["users"][0]["app_limits"]
+        self.assertTrue(any(item["pattern"] == "e2e-test" for item in limits), limits)
+        status, body = self.call("POST", "/api/apps/limit/remove", {"id": "e2e-test", "user": "kid"})
+        self.assertEqual(status, 200, body)
+
+        status, body = self.call("POST", "/api/apps/block", {"process": "e2e-test", "user": "kid"})
+        self.assertEqual(status, 200, body)
+        status, body = self.call("POST", "/api/apps/unblock", {"id": "e2e-test", "user": "kid"})
+        self.assertEqual(status, 200, body)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

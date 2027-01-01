@@ -11,7 +11,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apk add --no-cache python3 py3-paramiko py3-cryptography
 
 WORKDIR /opt/hd-pcu
-COPY server.py config.py pctl_client.py sshkey.py healthcheck.py module.json ./
+COPY server.py config.py pctl_client.py sshkey.py healthcheck.py ui.html module.json ./
 
 RUN mkdir -p /var/lib/hd-pcu && chmod 700 /var/lib/hd-pcu
 

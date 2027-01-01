@@ -75,6 +75,30 @@ class FakeClient:
         self._log("kill_app", user, pid)
         return {"message": "Приложение закрыто", "name": "firefox", "pids": [pid]}
 
+    def unblock_app(self, user, app_id):
+        self._log("unblock_app", user, app_id)
+        return {"message": "Разблокировано", "removed": 1, "user": {"user": user}}
+
+    def set_enabled(self, user, enabled):
+        self._log("set_enabled", user, enabled)
+        return {"message": "Готово", "user": {"user": user, "enabled": enabled}}
+
+    def set_app_limit(self, user, pattern, minutes, label=None):
+        self._log("set_app_limit", user, pattern, minutes, label)
+        return {"message": "Лимит на приложение", "user": {"user": user}}
+
+    def remove_app_limit(self, user, limit_id):
+        self._log("remove_app_limit", user, limit_id)
+        return {"message": "Лимит снят", "user": {"user": user}}
+
+    def reset_app_limit(self, user, limit_id):
+        self._log("reset_app_limit", user, limit_id)
+        return {"message": "Счётчик сброшен", "user": {"user": user}}
+
+    def unblock_site(self, domain):
+        self._log("unblock_site", domain)
+        return {"message": "Сайт разблокирован", "sites": []}
+
     def block_site(self, domain):
         self._log("block_site", domain)
         return {"message": "Сайт заблокирован: %s" % domain, "sites": [domain]}
@@ -144,6 +168,21 @@ class HttpApiTest(unittest.TestCase):
         return self.client.calls[-1]
 
     # ---------------------------------------------------------------- ping
+
+    def test_ui_served_without_token(self):
+        with urllib.request.urlopen(self.base + "/", timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/html", response.headers.get("Content-Type", ""))
+            html = response.read().decode("utf-8")
+        self.assertIn("HD-PCU", html)
+        self.assertIn('id="tokenInput"', html)
+        self.assertIn("/api/time/add", html)
+        self.assertIn("/api/apps/limit/set", html)
+
+    def test_ui_does_not_expose_data_without_token(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(urllib.request.Request(self.base + "/api/status"), timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
 
     def test_ping_reachable(self):
         status, body = self.call("GET", "/api/ping")
@@ -339,6 +378,54 @@ class HttpApiTest(unittest.TestCase):
         self.assertEqual(body["code"], "bad_request")
 
     # ------------------------------------------------------------- ошибки
+
+    def test_enabled_set(self):
+        status, _body = self.call("POST", "/api/enabled/set", {"enabled": False, "user": "kid"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("set_enabled", ("kid", False), {}))
+
+    def test_enabled_set_bad(self):
+        status, body = self.call("POST", "/api/enabled/set", {"enabled": "yes"})
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "bad_request")
+        self.assertEqual(self.client.calls, [])
+
+    def test_apps_unblock(self):
+        status, _body = self.call("POST", "/api/apps/unblock", {"id": "minecraft", "user": "kid"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("unblock_app", ("kid", "minecraft"), {}))
+
+    def test_apps_limit_set(self):
+        status, _body = self.call("POST", "/api/apps/limit/set", {
+            "process": "minecraft", "minutes": 45, "user": "kid",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("set_app_limit", ("kid", "minecraft", 45, None), {}))
+
+    def test_apps_limit_set_with_label_and_validation(self):
+        status, _body = self.call("POST", "/api/apps/limit/set", {
+            "process": "java", "label": "Minecraft", "minutes": 30, "user": "kid",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("set_app_limit", ("kid", "java", 30, "Minecraft"), {}))
+        status, body = self.call("POST", "/api/apps/limit/set", {"process": "java", "minutes": 0})
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "bad_request")
+        status, body = self.call("POST", "/api/apps/limit/set", {"minutes": 30})
+        self.assertEqual(status, 400)
+
+    def test_apps_limit_remove_and_reset(self):
+        status, _body = self.call("POST", "/api/apps/limit/remove", {"id": "minecraft", "user": "kid"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("remove_app_limit", ("kid", "minecraft"), {}))
+        status, _body = self.call("POST", "/api/apps/limit/reset", {"id": "minecraft", "user": "kid"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("reset_app_limit", ("kid", "minecraft"), {}))
+
+    def test_sites_unblock(self):
+        status, _body = self.call("POST", "/api/sites/unblock", {"domain": "example.com"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.last_call(), ("unblock_site", ("example.com",), {}))
 
     def test_agent_error_404(self):
         self.client.agent_error = AgentError("Нет такой учётной записи: kid", 404, 404)

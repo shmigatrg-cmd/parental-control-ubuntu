@@ -113,6 +113,8 @@ class SkeletonTest(unittest.TestCase):
         self.assertIn("py3-paramiko", app["install"])
         self.assertTrue((PLUGIN_DIR / "Dockerfile").exists())
         self.assertTrue((PLUGIN_DIR / "healthcheck.py").exists())
+        self.assertTrue((PLUGIN_DIR / "ui.html").exists())
+        self.assertIn("ui.html", (PLUGIN_DIR / "Dockerfile").read_text(encoding="utf-8"))
         workflow = PLUGIN_DIR.parent / ".github" / "workflows" / "hd-pcu-image.yml"
         self.assertTrue(workflow.exists())
         self.assertIn("ghcr.io/shmigatrg-cmd/hd-pcu", workflow.read_text(encoding="utf-8"))

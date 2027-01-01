@@ -12,7 +12,7 @@ import os
 import secrets
 from pathlib import Path
 
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.2.0"
 DEFAULT_PORT = 8787
 
 DEFAULTS = {

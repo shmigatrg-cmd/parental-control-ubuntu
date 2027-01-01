@@ -22,6 +22,8 @@ Bearer-токен, allowlist, аудит, генерация SSH-ключа, у�
 `apps.json` и контейнер/Dockerfile, образ в GHCR), инструкция и локальный
 end-to-end (HTTP → Bearer → SSH → реальный `pctl.py` на mock-SSH «ноутбуке»).
 Осталась проверка на реальных телефоне с Homedroid и ноутбуке — по шагам ниже.
+В версии **0.2.0** добавлен веб-интерфейс (`ui.html`, раздел ниже) и эндпоинты
+разблокировки/лимитов приложений и включения контроля.
 
 ## Решения
 
@@ -46,6 +48,7 @@ HD-PCU/
   config.py               конфиг (config.json + env), токен API
   sshkey.py               генерация/чтение SSH-ключа Ed25519
   healthcheck.py          проверка /api/ping для Docker HEALTHCHECK
+  ui.html                 веб-интерфейс (браузер): состояние, время, расписание, приложения, сайты, экран, питание
   module.json             манифест HD-PCU (порт, health, run, env, data)
   apps.json               запись для родного модуля Homedroid
   Dockerfile              контейнерный вариант (Homedroid: Add container)
@@ -337,6 +340,33 @@ python3 HD-PCU/tests/test_e2e.py   # нужны paramiko и cryptography; mock-S
 Первое подключение к ноутбуку сохраняет отпечаток его SSH-ключа в
 `$HD_PCU_DATA/known_hosts.json`; при смене ключа соединение отклоняется.
 
+## Веб-интерфейс
+
+Плагин отдаёт страницу управления по адресу **`http://<адрес>:8787/`**
+(в LAN — `http://<ip-телефона>:8787/`, через Tailscale —
+`http://100.x.y.z:8787/` или MagicDNS-имя). Откройте её в браузере телефона
+или ПК, введите **токен** (`$HD_PCU_DATA/token` или строка `Создан API-токен
+HD-PCU: …` в логе модуля) — он сохранится в этом браузере (localStorage).
+
+Вкладки страницы:
+
+- **Обзор** — остаток/лимит/использовано/бонус, контроль, сеанс, расписание,
+  последние события;
+- **Время** — `+5/+15/+30`, `−5/−15/−30`, своя величина, дневной лимит,
+  включение/выключение контроля;
+- **Расписание** — часы «с/по», дни недели, вкл/выкл;
+- **Приложения** — заблокированные (разблокировать), лимиты времени
+  (сбросить/снять/добавить), запущенные программы (закрыть/заблокировать/лимит);
+- **Сайты** — список заблокированных, разблокировать, добавить домен;
+- **Экран** — блокировка, завершение сеанса, снимок экрана (показывается тут же);
+- **Питание** — выключить / перезагрузить / завершить сеанс (с подтверждением).
+
+Сама страница — статический HTML без данных и отдаётся без токена; все
+`/api/*` требуют `Authorization: Bearer`. Кнопка **«Выйти»** стирает токен из
+браузера. По LAN страница идёт по HTTP — используйте доверенную сеть или
+доступ через Tailscale (он шифрует трафик). Код интерфейса — `HD-PCU/ui.html`
+(только стандартные HTML/CSS/JS, без внешних библиотек).
+
 ## HTTP-API
 
 Все ответы — JSON вида `{"ok": bool, "data": …, "error": …, "code": …}`.
@@ -358,11 +388,17 @@ python3 HD-PCU/tests/test_e2e.py   # нужны paramiko и cryptography; mock-S
 | `/api/status` | GET | `?user=` | `pctl status --user …` |
 | `/api/time/add`, `/api/time/sub` | POST | `{"minutes": 15, "user": "kid"}` (1…600) | `add-time` / `sub-time` |
 | `/api/limit/set` | POST | `{"minutes": 120, "user": "kid"}` (0…1440) | `set-limit` |
+| `/api/enabled/set` | POST | `{"enabled": true, "user": "kid"}` | `set-enabled` |
 | `/api/schedule/set` | POST | `{"start": "08:00", "end": "21:00", "days": ["mon", "tue"], "enabled": true, "user": "kid"}` | `set-schedule` |
 | `/api/apps/list` | GET | `?user=` | `running-apps` |
 | `/api/apps/block` | POST | `{"process": "minecraft", "label": "…", "user": "kid"}` | `block-app` |
 | `/api/apps/kill` | POST | `{"process": "firefox", "user": "kid"}` | ищет запущенную программу в `running-apps` и вызывает `kill-app` |
+| `/api/apps/unblock` | POST | `{"id": "minecraft", "user": "kid"}` | `unblock-app` |
+| `/api/apps/limit/set` | POST | `{"process": "minecraft", "minutes": 45, "label": "…", "user": "kid"}` (1…1440) | `set-app-limit` |
+| `/api/apps/limit/remove` | POST | `{"id": "minecraft", "user": "kid"}` | `remove-app-limit` |
+| `/api/apps/limit/reset` | POST | `{"id": "minecraft", "user": "kid"}` | `reset-app-limit` |
 | `/api/sites/block` | POST | `{"domain": "example.com"}` | `block-site` |
+| `/api/sites/unblock` | POST | `{"domain": "example.com"}` | `unblock-site` |
 | `/api/screen/lock` | POST | `{"user": "kid"}` (необязательно) | `lock` |
 | `/api/screen/shot` | GET | `?user=` | `screenshot` (base64 PNG в `data.image`, `data.mime`) |
 | `/api/power` | POST | `{"action": "shutdown"\|"reboot"\|"logout", "user": "kid"}` | `power` / `logout` |
@@ -374,8 +410,9 @@ python3 HD-PCU/tests/test_e2e.py   # нужны paramiko и cryptography; mock-S
 ### Allowlist и аудит
 
 - `PctlClient` выполняет только разрешённые команды: `ping`, `status`, `add-time`,
-  `sub-time`, `set-limit`, `set-schedule`, `running-apps`, `block-app`, `unblock-app`,
-  `kill-app`, `block-site`, `unblock-site`, `lock`, `logout`, `screenshot`, `power`.
+  `sub-time`, `set-limit`, `set-schedule`, `set-enabled`, `running-apps`, `block-app`,
+  `unblock-app`, `kill-app`, `set-app-limit`, `remove-app-limit`, `reset-app-limit`,
+  `block-site`, `unblock-site`, `lock`, `logout`, `screenshot`, `power`.
   Любая другая команда — `403 forbidden` ещё до подключения по SSH; произвольных
   команд из HTTP-API нет.
 - Каждый HTTP-вызов (включая `401` и `403`) пишется одной JSON-строкой в

@@ -5,7 +5,7 @@
     "description": "Пульт родительского контроля: HTTP-API к агенту на ноутбуке Ubuntu по SSH. Токен и SSH-ключ создаются при первом запуске.",
     "port": 8787,
     "size": "≈ 40 MB",
-    "install": "set -e\napk add --no-cache python3 py3-paramiko\nmkdir -p /opt/hd-pcu /var/lib/hd-pcu\nwget -q -O /tmp/hd-pcu.tar.gz https://github.com/shmigatrg-cmd/parental-control-ubuntu/archive/refs/heads/main.tar.gz\nrm -rf /tmp/hd-pcu-src && mkdir -p /tmp/hd-pcu-src\ntar -xzf /tmp/hd-pcu.tar.gz -C /tmp/hd-pcu-src\nsrc=$(find /tmp/hd-pcu-src -maxdepth 3 -type d -name HD-PCU | head -n 1)\n[ -n \"$src\" ] || { echo \"HD-PCU: каталог не найден в архиве\"; exit 1; }\nfor f in server.py config.py pctl_client.py sshkey.py module.json; do cp \"$src/$f\" /opt/hd-pcu/; done\nchmod 755 /opt/hd-pcu\nrm -rf /tmp/hd-pcu-src /tmp/hd-pcu.tar.gz\necho \"HD-PCU установлен: /opt/hd-pcu\"",
+    "install": "set -e\napk add --no-cache python3 py3-paramiko\nmkdir -p /opt/hd-pcu /var/lib/hd-pcu\nwget -q -O /tmp/hd-pcu.tar.gz https://github.com/shmigatrg-cmd/parental-control-ubuntu/archive/refs/heads/main.tar.gz\nrm -rf /tmp/hd-pcu-src && mkdir -p /tmp/hd-pcu-src\ntar -xzf /tmp/hd-pcu.tar.gz -C /tmp/hd-pcu-src\nsrc=$(find /tmp/hd-pcu-src -maxdepth 3 -type d -name HD-PCU | head -n 1)\n[ -n \"$src\" ] || { echo \"HD-PCU: каталог не найден в архиве\"; exit 1; }\nfor f in server.py config.py pctl_client.py sshkey.py healthcheck.py ui.html module.json; do cp \"$src/$f\" /opt/hd-pcu/; done\nchmod 755 /opt/hd-pcu\nrm -rf /tmp/hd-pcu-src /tmp/hd-pcu.tar.gz\necho \"HD-PCU установлен: /opt/hd-pcu\"",
     "uninstall": "rm -rf /opt/hd-pcu",
     "data": [
       "/var/lib/hd-pcu"

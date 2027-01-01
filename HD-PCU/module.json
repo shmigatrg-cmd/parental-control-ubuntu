@@ -1,7 +1,7 @@
 {
   "id": "hd-pcu",
   "name": "HD-PCU",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "HTTP-API для управления parental-agent на ноутбуке Ubuntu по SSH",
   "port": 8787,
   "listen_host": "0.0.0.0",

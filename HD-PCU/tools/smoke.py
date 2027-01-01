@@ -72,6 +72,18 @@ def main() -> int:
             agent.get("error") or agent,
         )
 
+    try:
+        with urllib.request.urlopen(args.url.rstrip("/") + "/", timeout=30) as response:
+            html = response.read().decode("utf-8", "replace")
+            ui_ok = (
+                response.status == 200
+                and "text/html" in (response.headers.get("Content-Type") or "")
+                and "HD-PCU" in html
+            )
+    except Exception:
+        ui_ok = False
+    check("GET / → веб-интерфейс (HTML)", ui_ok)
+
     status, body = call(args.url, "GET", "/api/setup", args.token)
     data = body.get("data") or {}
     check(

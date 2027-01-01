@@ -36,8 +36,12 @@ ALLOWED_COMMANDS = frozenset({
     "block-app",
     "unblock-app",
     "kill-app",
+    "set-app-limit",
+    "remove-app-limit",
+    "reset-app-limit",
     "block-site",
     "unblock-site",
+    "set-enabled",
     "lock",
     "logout",
     "screenshot",
@@ -272,6 +276,21 @@ class PctlClient:
 
     def unblock_app(self, user, app_id) -> dict:
         return self.run(["unblock-app", "--id", app_id, "--user", user])
+
+    def set_enabled(self, user, enabled) -> dict:
+        return self.run(["set-enabled", "--enabled", "1" if enabled else "0", "--user", user])
+
+    def set_app_limit(self, user, pattern, minutes, label=None) -> dict:
+        args = ["set-app-limit", "--pattern", pattern, "--minutes", str(int(minutes)), "--user", user]
+        if label:
+            args += ["--label", label]
+        return self.run(args)
+
+    def remove_app_limit(self, user, limit_id) -> dict:
+        return self.run(["remove-app-limit", "--id", limit_id, "--user", user])
+
+    def reset_app_limit(self, user, limit_id) -> dict:
+        return self.run(["reset-app-limit", "--id", limit_id, "--user", user])
 
     def kill_app(self, user, pid) -> dict:
         return self.run(["kill-app", "--pid", str(int(pid)), "--user", user])

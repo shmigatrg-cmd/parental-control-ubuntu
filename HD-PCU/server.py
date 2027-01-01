@@ -26,6 +26,8 @@ log = logging.getLogger("hd_pcu.server")
 MAX_BODY = 64 * 1024
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+UI_FILE = Path(__file__).resolve().parent / "ui.html"
+UI_PATHS = ("/", "/index.html", "/ui")
 
 
 def ok_response(data) -> dict:
@@ -197,6 +199,49 @@ def _h_sites_block(h):
     return h._client.block_site(domain)
 
 
+def _h_sites_unblock(h):
+    body = h._body()
+    domain = _text(body, "domain")
+    return h._client.unblock_site(domain)
+
+
+def _h_apps_unblock(h):
+    body = h._body()
+    user = _default_user(h._config, body.get("user"))
+    return h._client.unblock_app(user, _text(body, "id"))
+
+
+def _h_enabled_set(h):
+    body = h._body()
+    user = _default_user(h._config, body.get("user"))
+    enabled = body.get("enabled")
+    if not isinstance(enabled, bool):
+        raise AgentError("поле enabled должно быть true или false", "bad_request", 400)
+    return h._client.set_enabled(user, enabled)
+
+
+def _h_apps_limit_set(h):
+    body = h._body()
+    user = _default_user(h._config, body.get("user"))
+    process = _text(body, "process")
+    minutes = _minutes(body, 1, 1440)
+    label = body.get("label")
+    label = label.strip() if isinstance(label, str) and label.strip() else None
+    return h._client.set_app_limit(user, process, minutes, label)
+
+
+def _h_apps_limit_remove(h):
+    body = h._body()
+    user = _default_user(h._config, body.get("user"))
+    return h._client.remove_app_limit(user, _text(body, "id"))
+
+
+def _h_apps_limit_reset(h):
+    body = h._body()
+    user = _default_user(h._config, body.get("user"))
+    return h._client.reset_app_limit(user, _text(body, "id"))
+
+
 def _h_screen_lock(h):
     body = h._body()
     user = _default_user(h._config, body.get("user"))
@@ -259,7 +304,13 @@ ROUTES = {
     ("POST", "/api/schedule/set"): _h_schedule_set,
     ("POST", "/api/apps/block"): _h_apps_block,
     ("POST", "/api/apps/kill"): _h_apps_kill,
+    ("POST", "/api/apps/unblock"): _h_apps_unblock,
+    ("POST", "/api/apps/limit/set"): _h_apps_limit_set,
+    ("POST", "/api/apps/limit/remove"): _h_apps_limit_remove,
+    ("POST", "/api/apps/limit/reset"): _h_apps_limit_reset,
     ("POST", "/api/sites/block"): _h_sites_block,
+    ("POST", "/api/sites/unblock"): _h_sites_unblock,
+    ("POST", "/api/enabled/set"): _h_enabled_set,
     ("POST", "/api/screen/lock"): _h_screen_lock,
     ("POST", "/api/power"): _h_power,
     ("POST", "/api/exec"): _h_exec_denied,
@@ -278,7 +329,13 @@ ROUTE_COMMANDS = {
     ("POST", "/api/schedule/set"): "set-schedule",
     ("POST", "/api/apps/block"): "block-app",
     ("POST", "/api/apps/kill"): "kill-app",
+    ("POST", "/api/apps/unblock"): "unblock-app",
+    ("POST", "/api/apps/limit/set"): "set-app-limit",
+    ("POST", "/api/apps/limit/remove"): "remove-app-limit",
+    ("POST", "/api/apps/limit/reset"): "reset-app-limit",
     ("POST", "/api/sites/block"): "block-site",
+    ("POST", "/api/sites/unblock"): "unblock-site",
+    ("POST", "/api/enabled/set"): "set-enabled",
     ("POST", "/api/screen/lock"): "lock",
     ("POST", "/api/power"): "power",
     ("POST", "/api/exec"): "exec (запрещено)",
@@ -305,6 +362,32 @@ class _BaseHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def _send_html(self, status: int, text: str) -> None:
+        body = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _serve_ui(self) -> None:
+        try:
+            text = UI_FILE.read_text(encoding="utf-8")
+        except OSError:
+            self._send_html(
+                404,
+                "<!doctype html><html lang='ru'><meta charset='utf-8'>"
+                "<body style='font-family:sans-serif'><h1>HD-PCU</h1>"
+                "<p>Файл интерфейса ui.html не найден рядом с server.py.</p></body></html>",
+            )
+            return
+        self._send_html(200, text)
 
     def _path(self) -> str:
         path = urlparse(self.path).path
@@ -414,6 +497,16 @@ class _BaseHandler(BaseHTTPRequestHandler):
     def _dispatch(self, method: str) -> None:
         started = time.monotonic()
         path = self._path()
+        # Веб-интерфейс отдаётся без токена (это статическая страница; данные
+        # запрашиваются ею уже с Authorization: Bearer токен).
+        if method == "GET" and path in UI_PATHS:
+            self._serve_ui()
+            return
+        if method == "GET" and path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         command = ROUTE_COMMANDS.get((method, path))
         if not self._authorized():
             self._discard_body()

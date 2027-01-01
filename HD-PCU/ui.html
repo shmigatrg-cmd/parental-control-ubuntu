@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>HD-PCU</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --line: #30363d; --line2: #21262d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #3fb950; --accent2: #238636;
+    --blue: #58a6ff; --warn: #d29922; --bad: #f85149; --bad2: #da3633;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  .hidden { display: none !important; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; color: var(--text); background: #21262d; padding: 1px 5px; border-radius: 5px; }
+  h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: 0.4px; }
+  h2 { margin: 0 0 10px; font-size: 16px; font-weight: 650; color: var(--text); }
+  .muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .error { color: var(--bad); font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+  /* ---- login ---- */
+  .login { max-width: 400px; margin: 0 auto; padding: 12vh 18px 24px; }
+  .login .logo { font-size: 34px; font-weight: 750; letter-spacing: 0.5px; }
+  .login .logo span { color: var(--accent); }
+  .login .card { margin-top: 18px; }
+  .login .btn { width: 100%; margin-top: 12px; padding: 11px; font-size: 16px; }
+
+  /* ---- layout ---- */
+  .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(13, 17, 23, 0.94); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+  .brand { font-weight: 750; font-size: 18px; letter-spacing: 0.3px; white-space: nowrap; }
+  .brand span { color: var(--accent); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--line); color: var(--muted); background: #161b22; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
+  .chip.ok { color: #7ee787; border-color: rgba(63, 185, 80, 0.45); }
+  .chip.warn { color: #e3b341; border-color: rgba(210, 153, 34, 0.5); }
+  .chip.bad { color: #ff7b72; border-color: rgba(248, 81, 73, 0.5); }
+  .top .spacer { flex: 1; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px 4px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: 0 0 auto; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: #161b22; color: var(--muted); font-size: 13.5px; cursor: pointer; }
+  .tabs button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  main { max-width: 760px; margin: 0 auto; padding: 10px 14px 40px; }
+  .userbar { display: flex; align-items: flex-end; gap: 10px; margin: 4px 0 12px; flex-wrap: wrap; }
+  .userbar label { flex: 1 1 180px; }
+
+  /* ---- cards & inputs ---- */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  label.field { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+  label.field input, label.field select, input[type=text], input[type=number], input[type=password], input[type=time], input:not([type]) {
+    display: block; width: 100%; margin-top: 5px; background: #0d1117; color: var(--text);
+    border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; font-size: 15px; outline: none;
+  }
+  input:focus { border-color: var(--blue); }
+  .btn { appearance: none; background: #21262d; color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: #2d333b; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn.primary { background: var(--accent2); border-color: #2ea043; color: #fff; }
+  .btn.primary:hover { background: #2ea043; }
+  .btn.danger { background: var(--bad2); border-color: var(--bad); color: #fff; }
+  .btn.danger:hover { background: #b62324; }
+  .btn.sm { padding: 5px 9px; font-size: 13px; }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .btnrow:last-child { margin-bottom: 0; }
+  .row-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .row-inline input { flex: 1 1 130px; width: auto; margin-top: 0; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; font-size: 14px; }
+  .check input { width: auto; margin: 0; accent-color: var(--accent); }
+
+  /* ---- stats ---- */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .stat .k { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .stat .v { font-size: 19px; font-weight: 700; margin-top: 3px; }
+
+  /* ---- lists ---- */
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line2); }
+  .row:last-child { border-bottom: 0; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .title { font-weight: 600; overflow-wrap: anywhere; }
+  .row .sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .row .actions { display: flex; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 6px 0; }
+  .days { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .day { display: flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 13px; user-select: none; }
+  .day input { width: auto; margin: 0; accent-color: var(--accent); }
+
+  /* ---- screenshot ---- */
+  .shot { margin-top: 12px; }
+  .shot img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #000; }
+
+  /* ---- toast ---- */
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); background: var(--accent2); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s; z-index: 100; max-width: 88vw; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.bad { background: var(--bad2); }
+</style>
+</head>
+<body>
+
+<div id="login" class="login">
+  <div class="logo">HD<span>-PCU</span></div>
+  <p class="muted">Пульт родительского контроля</p>
+  <div class="card">
+    <form id="loginForm">
+      <label class="field">Токен API
+        <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="r0FE…" required>
+      </label>
+      <button class="btn primary" type="submit">Войти</button>
+      <div id="loginError" class="error"></div>
+    </form>
+    <p class="hint">Токен лежит в файле <code>/var/lib/hd-pcu/token</code> (в томе контейнера) и один раз печатается в логе модуля Homedroid. Страница запоминает токен только в этом браузере.</p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="brand">HD<span>-PCU</span></div>
+    <div id="conn" class="chip">…</div>
+    <div class="spacer"></div>
+    <button id="logoutBtn" class="btn sm">Выйти</button>
+  </header>
+
+  <nav id="tabs" class="tabs">
+    <button data-tab="overview" class="active">Обзор</button>
+    <button data-tab="time">Время</button>
+    <button data-tab="schedule">Расписание</button>
+    <button data-tab="apps">Приложения</button>
+    <button data-tab="sites">Сайты</button>
+    <button data-tab="screen">Экран</button>
+    <button data-tab="power">Питание</button>
+  </nav>
+
+  <main>
+    <div class="userbar">
+      <label class="field">Учётная запись
+        <select id="userSelect"></select>
+      </label>
+      <button id="refreshBtn" class="btn sm">Обновить</button>
+    </div>
+
+    <section id="tab-overview" class="tab">
+      <div id="overviewStats" class="stats"></div>
+      <div class="card">
+        <h2>События</h2>
+        <div id="events"></div>
+      </div>
+    </section>
+
+    <section id="tab-time" class="tab hidden">
+      <div class="card">
+        <h2>Время на сегодня</h2>
+        <div class="btnrow">
+          <button class="btn" data-add="5">+5 мин</button>
+          <button class="btn" data-add="15">+15 мин</button>
+          <button class="btn" data-add="30">+30 мин</button>
+        </div>
+        <div class="btnrow">
+          <button class="btn" data-sub="5">−5 мин</button>
+          <button class="btn" data-sub="15">−15 мин</button>
+          <button class="btn" data-sub="30">−30 мин</button>
+        </div>
+        <div class="row-inline">
+          <input id="customMin" type="number" min="1" max="600" placeholder="минут">
+          <button id="addCustom" class="btn">Добавить</button>
+          <button id="subCustom" class="btn">Отнять</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Дневной лимит</h2>
+        <div class="row-inline">
+          <input id="limitMin" type="number" min="0" max="1440" placeholder="минут в день">
+          <button id="setLimitBtn" class="btn primary">Сохранить</button>
+        </div>
+        <p class="hint">0 — без времени; максимум 1440 минут в сутки. Бонус (добавленные минуты) действует только на сегодня.</p>
+      </div>
+      <div class="card">
+        <h2>Контроль</h2>
+        <label class="check"><input id="enabledToggle" type="checkbox"> Контроль включён для этой учётной записи</label>
+        <p class="hint">Если выключить — лимиты и расписание не применяются к пользователю.</p>
+      </div>
+    </section>
+
+    <section id="tab-schedule" class="tab hidden">
+      <div class="card">
+        <h2>Разрешённые часы</h2>
+        <div class="row-inline">
+          <label class="field" style="flex:1 1 120px">С <input id="schedStart" type="time"></label>
+          <label class="field" style="flex:1 1 120px">По <input id="schedEnd" type="time"></label>
+        </div>
+        <div id="schedDays" class="days"></div>
+        <label class="check"><input id="schedEnabled" type="checkbox"> Расписание включено</label>
+        <div class="btnrow" style="margin-top:12px">
+          <button id="saveSchedule" class="btn primary">Сохранить расписание</button>
+        </div>
+        <p class="hint">Интервалы через полночь поддерживаются (например, 21:00–07:00). Вне расписания экран блокируется.</p>
+      </div>
+    </section>
+
+    <section id="tab-apps" class="tab hidden">
+      <div class="card">
+        <h2>Заблокированные приложения</h2>
+        <div id="blockedApps"></div>
+      </div>
+      <div class="card">
+        <h2>Лимиты времени на приложения</h2>
+        <div id="appLimits"></div>
+        <div class="row-inline">
+          <input id="limitPattern" type="text" placeholder="процесс (например minecraft)">
+          <input id="limitMinutes" type="number" min="1" max="1440" placeholder="мин в день">
+          <button id="addAppLimit" class="btn">Добавить лимит</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Запущенные программы</h2>
+        <button id="loadApps" class="btn sm">Обновить список</button>
+        <div id="runningApps" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <section id="tab-sites" class="tab hidden">
+      <div class="card">
+        <h2>Заблокированные сайты</h2>
+        <div id="siteList"></div>
+        <div class="row-inline">
+          <input id="siteInput" type="text" placeholder="example.com" autocapitalize="off" spellcheck="false">
+          <button id="blockSiteBtn" class="btn primary">Заблокировать</button>
+        </div>
+        <p class="hint">Домены блокируются через <code>/etc/hosts</code> на ноутбуке (для всех пользователей).</p>
+      </div>
+    </section>
+
+    <section id="tab-screen" class="tab hidden">
+      <div class="card">
+        <h2>Экран</h2>
+        <div class="btnrow">
+          <button id="lockBtn" class="btn">Заблокировать экран</button>
+          <button id="logoutSessionBtn" class="btn">Завершить сеанс</button>
+          <button id="shotBtn" class="btn primary">Снимок экрана</button>
+        </div>
+        <div id="shotBox" class="shot hidden">
+          <img id="shotImg" alt="снимок экрана">
+          <p id="shotMeta" class="hint"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-power" class="tab hidden">
+      <div class="card">
+        <h2>Питание</h2>
+        <div class="btnrow">
+          <button id="shutdownBtn" class="btn danger">Выключить</button>
+          <button id="rebootBtn" class="btn danger">Перезагрузить</button>
+          <button id="logoutBtn2" class="btn">Завершить сеанс</button>
+        </div>
+        <p class="hint">Действия применяются к ноутбуку сразу, перед выполнением будет запрос подтверждения.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var DAYS = [['mon', 'Пн'], ['tue', 'Вт'], ['wed', 'Ср'], ['thu', 'Чт'], ['fri', 'Пт'], ['sat', 'Сб'], ['sun', 'Вс']];
+  var TOKEN_KEY = 'hd_pcu_token';
+  var USER_KEY = 'hd_pcu_user';
+  var $ = function (id) { return document.getElementById(id); };
+  var token = localStorage.getItem(TOKEN_KEY) || '';
+  var curUser = localStorage.getItem(USER_KEY) || '';
+  var setup = {};
+  var state = null;
+  var tab = 'overview';
+  var runningApps = [];
+  var toastTimer = null;
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtMin(n) {
+    n = Math.round(Number(n) || 0);
+    var sign = n < 0 ? '\u2212' : '';
+    n = Math.abs(n);
+    if (n < 60) return sign + n + ' мин';
+    return sign + Math.floor(n / 60) + ' ч ' + (n % 60) + ' мин';
+  }
+
+  function toast(message, bad) {
+    var el = $('toast');
+    el.textContent = message;
+    el.className = 'show' + (bad ? ' bad' : '');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.className = ''; }, bad ? 5000 : 2600);
+  }
+
+  async function api(method, path, body) {
+    var headers = { 'Authorization': 'Bearer ' + token };
+    var data;
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      data = JSON.stringify(body);
+    }
+    var res;
+    try {
+      res = await fetch(path, { method: method, headers: headers, body: data, cache: 'no-store' });
+    } catch (e) {
+      throw new Error('нет связи с плагином');
+    }
+    var payload = {};
+    try { payload = await res.json(); } catch (e) { payload = {}; }
+    if (res.status === 401) {
+      token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      showLogin('Токен не подошёл или сессия истекла');
+      throw new Error('unauthorized');
+    }
+    if (!res.ok || !payload.ok) {
+      throw new Error((payload && payload.error) || ('ошибка HTTP ' + res.status));
+    }
+    return payload.data;
+  }
+
+  function showLogin(message) {
+    $('app').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    $('loginError').textContent = message || '';
+    $('tokenInput').value = '';
+    setTimeout(function () { try { $('tokenInput').focus(); } catch (e) {} }, 60);
+  }
+
+  function showApp() {
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+  }
+
+  function getUser() {
+    var list = (state && state.users) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].user === curUser) return list[i];
+    }
+    return list[0] || { user: curUser, limit_min: 0, bonus_min: 0, limit_total_min: 0, used_min: 0, remaining_min: 0, enabled: true, schedule: {}, events: [], blocked_apps: [], app_limits: [] };
+  }
+
+  async function updatePing() {
+    var data;
+    try {
+      data = await api('GET', '/api/ping');
+    } catch (e) {
+      if (String(e.message) !== 'unauthorized') {
+        $('conn').textContent = 'Нет связи';
+        $('conn').className = 'chip bad';
+      }
+      return;
+    }
+    var a = data.agent || {};
+    var badge = $('conn');
+    if (a.reachable) {
+      badge.textContent = 'Подключено · агент ' + (a.version || '?');
+      badge.className = 'chip ok';
+      badge.title = '';
+    } else if (!a.configured) {
+      badge.textContent = 'SSH не настроен';
+      badge.className = 'chip warn';
+      badge.title = a.error || '';
+    } else {
+      badge.textContent = 'Ноутбук недоступен';
+      badge.className = 'chip bad';
+      badge.title = a.error || '';
+    }
+  }
+
+  async function refreshStatus() {
+    var query = curUser ? ('?user=' + encodeURIComponent(curUser)) : '';
+    var data = await api('GET', '/api/status' + query);
+    state = data;
+    var list = data.users || [];
+    var names = list.map(function (u) { return u.user; });
+    if (!names.length && data.managed_user) names.push(data.managed_user);
+    if (!curUser || (names.length && names.indexOf(curUser) === -1)) {
+      curUser = names[0] || data.managed_user || '';
+      if (curUser) localStorage.setItem(USER_KEY, curUser);
+    }
+    var sel = $('userSelect');
+    sel.innerHTML = names.map(function (name) {
+      return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
+    }).join('');
+    if (curUser) sel.value = curUser;
+    renderTab();
+  }
+
+  function renderTab() {
+    if (tab === 'overview') renderOverview();
+    else if (tab === 'time') fillTime();
+    else if (tab === 'schedule') fillSchedule();
+    else if (tab === 'apps') renderAppsLists();
+    else if (tab === 'sites') renderSites();
+  }
+
+  function renderOverview() {
+    var u = getUser();
+    var s = u.schedule || {};
+    var stats = [
+      ['Осталось', fmtMin(u.remaining_min)],
+      ['Лимит на день', fmtMin(u.limit_total_min)],
+      ['Использовано', fmtMin(u.used_min)],
+      ['Бонус', (Number(u.bonus_min) >= 0 ? '+' : '') + fmtMin(u.bonus_min)],
+      ['Контроль', u.enabled ? 'включён' : 'выключен'],
+      ['Сеанс', u.session_locked ? 'заблокирован' : (u.session_active ? 'активен' : 'нет')],
+      ['Расписание', s.enabled ? (s.from + '–' + s.to + (u.in_schedule ? '' : ' (вне)')) : 'выключено'],
+      ['Дата', u.used_date || '—']
+    ];
+    $('overviewStats').innerHTML = stats.map(function (pair) {
+      return '<div class="stat"><div class="k">' + esc(pair[0]) + '</div><div class="v">' + esc(pair[1]) + '</div></div>';
+    }).join('');
+    var ev = (u.events || []).slice().reverse();
+    $('events').innerHTML = ev.length
+      ? ev.map(function (text) { return '<div class="row"><div class="grow">' + esc(text) + '</div></div>'; }).join('')
+      : '<div class="empty">Событий пока нет.</div>';
+  }
+
+  function fillTime() {
+    var u = getUser();
+    $('limitMin').value = Math.round(Number(u.limit_min) || 0);
+    $('enabledToggle').checked = !!u.enabled;
+  }
+
+  function fillSchedule() {
+    var u = getUser();
+    var s = u.schedule || {};
+    $('schedStart').value = s.from || '08:00';
+    $('schedEnd').value = s.to || '21:00';
+    $('schedEnabled').checked = !!s.enabled;
+    var days = s.days || [];
+    var boxes = document.querySelectorAll('#schedDays input');
+    for (var i = 0; i < boxes.length; i++) boxes[i].checked = days.indexOf(boxes[i].value) !== -1;
+  }
+
+  function renderAppsLists() {
+    var u = getUser();
+    var blocked = u.blocked_apps || [];
+    $('blockedApps').innerHTML = blocked.length ? blocked.map(function (a) {
+      return '<div class="row"><div class="grow"><div class="title">' + esc(a.label || a.pattern || a.id) + '</div>'
+        + '<div class="sub">шаблон: <span class="mono">' + esc(a.pattern || '') + '</span> · id: ' + esc(a.id || '') + '</div></div>'
+        + '<div class="actions"><button class="btn sm" data-unblock-app="' + esc(a.id) + '">Разблокировать</button></div></div>';
+    }).join('') : '<div class="empty">Заблокированных приложений нет.</div>';
+
+    var limits = u.app_limits || [];
+    $('appLimits').innerHTML = limits.length ? limits.map(function (l) {
+      var name = l.label || l.pattern || l.id;
+      var status = l.exhausted ? 'лимит исчерпан' : ('осталось ' + fmtMin(l.remaining_min));
+      return '<div class="row"><div class="grow"><div class="title">' + esc(name) + '</div>'
+        + '<div class="sub">' + fmtMin(l.used_min) + ' из ' + fmtMin(l.limit_min) + ' · ' + esc(status) + '</div></div>'
+        + '<div class="actions"><button class="btn sm" data-reset-limit="' + esc(l.id) + '">Сбросить</button>'
+        + '<button class="btn sm danger" data-remove-limit="' + esc(l.id) + '">Снять</button></div></div>';
+    }).join('') : '<div class="empty">Лимитов на приложения нет.</div>';
+  }
+
+  function renderRunningApps() {
+    if (!runningApps.length) {
+      $('runningApps').innerHTML = '<div class="empty">Запущенных программ не найдено.</div>';
+      return;
+    }
+    $('runningApps').innerHTML = runningApps.map(function (app) {
+      var name = app.name || app.pattern || ('pid ' + app.pid);
+      var cmd = String(app.cmd || '');
+      if (cmd.length > 100) cmd = cmd.slice(0, 100) + '…';
+      return '<div class="row"><div class="grow"><div class="title">' + esc(name) + ' <span class="sub">pid ' + esc(app.pid) + '</span></div>'
+        + '<div class="sub">' + esc(cmd) + '</div></div>'
+        + '<div class="actions"><button class="btn sm" data-kill-app="' + esc(name) + '">Закрыть</button>'
+        + '<button class="btn sm" data-block-app="' + esc(name) + '">Заблокировать</button>'
+        + '<button class="btn sm" data-limit-app="' + esc(name) + '">Лимит</button></div></div>';
+    }).join('');
+  }
+
+  async function loadRunningApps() {
+    $('runningApps').innerHTML = '<div class="empty">Загружаю…</div>';
+    try {
+      var data = await api('GET', '/api/apps/list?user=' + encodeURIComponent(curUser));
+      runningApps = (data && data.apps) || [];
+      renderRunningApps();
+    } catch (e) {
+      if (String(e.message) !== 'unauthorized') {
+        $('runningApps').innerHTML = '<div class="empty">Не удалось получить список: ' + esc(e.message) + '</div>';
+      }
+    }
+  }
+
+  function renderSites() {
+    var u = getUser();
+    var sites = (state && state.sites) || [];
+    $('siteList').innerHTML = sites.length ? sites.map(function (domain) {
+      return '<div class="row"><div class="grow"><div class="title">' + esc(domain) + '</div></div>'
+        + '<div class="actions"><button class="btn sm" data-unblock-site="' + esc(domain) + '">Разблокировать</button></div></div>';
+    }).join('') : '<div class="empty">Заблокированных сайтов нет.</div>';
+  }
+
+  function showTab(name) {
+    tab = name;
+    var buttons = document.querySelectorAll('#tabs button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.toggle('active', buttons[i].dataset.tab === name);
+    var sections = document.querySelectorAll('.tab');
+    for (var j = 0; j < sections.length; j++) sections[j].classList.toggle('hidden', sections[j].id !== 'tab-' + name);
+    if (name === 'overview') renderOverview();
+    else if (name === 'time') fillTime();
+    else if (name === 'schedule') fillSchedule();
+    else if (name === 'apps') { renderAppsLists(); loadRunningApps(); }
+    else if (name === 'sites') renderSites();
+  }
+
+  async function refreshAll(silent) {
+    try {
+      await updatePing();
+      await refreshStatus();
+    } catch (e) {
+      if (String(e.message) !== 'unauthorized' && !silent) toast(e.message, true);
+    }
+  }
+
+  function act(promise, okMessage) {
+    return promise.then(function () {
+      if (okMessage) toast(okMessage);
+      return refreshAll(true);
+    }).catch(function (e) {
+      if (String(e.message) !== 'unauthorized') toast(e.message, true);
+    });
+  }
+
+  async function takeShot() {
+    var box = $('shotBox');
+    $('shotMeta').textContent = 'Снимаю экран…';
+    box.classList.remove('hidden');
+    try {
+      var data = await api('GET', '/api/screen/shot?user=' + encodeURIComponent(curUser));
+      var mime = data.mime || 'image/png';
+      $('shotImg').src = 'data:' + mime + ';base64,' + data.image;
+      var kb = Math.round((data.image || '').length * 0.75 / 1024);
+      var size = (data.width && data.height) ? (data.width + '×' + data.height + ', ') : '';
+      $('shotMeta').textContent = size + kb + ' КБ · ' + new Date().toLocaleTimeString('ru-RU');
+    } catch (e) {
+      if (String(e.message) !== 'unauthorized') {
+        box.classList.add('hidden');
+        toast('Снимок не получен: ' + e.message, true);
+      }
+    }
+  }
+
+  async function boot() {
+    if (!token) { showLogin(); return; }
+    var s = await api('GET', '/api/setup');
+    setup = s || {};
+    if (!curUser) curUser = setup.managed_user || '';
+    await refreshStatus();
+    await updatePing();
+    showApp();
+    showTab('overview');
+  }
+
+  function bind() {
+    $('loginForm').addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var value = $('tokenInput').value.trim();
+      if (!value) return;
+      token = value;
+      try {
+        await boot();
+        localStorage.setItem(TOKEN_KEY, token);
+      } catch (e) {
+        if (String(e.message) === 'unauthorized') return;
+        showLogin('Не удалось войти: ' + e.message);
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', function () {
+      token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      showLogin();
+    });
+
+    $('refreshBtn').addEventListener('click', function () { refreshAll(false); });
+
+    $('userSelect').addEventListener('change', function () {
+      curUser = $('userSelect').value;
+      localStorage.setItem(USER_KEY, curUser);
+      refreshAll(false);
+    });
+
+    $('tabs').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button[data-tab]');
+      if (btn) showTab(btn.dataset.tab);
+    });
+
+    // ---- Время ----
+    $('tab-time').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.add) act(api('POST', '/api/time/add', { minutes: Number(btn.dataset.add), user: curUser }), 'Добавлено ' + btn.dataset.add + ' мин');
+      else if (btn.dataset.sub) act(api('POST', '/api/time/sub', { minutes: Number(btn.dataset.sub), user: curUser }), 'Отнято ' + btn.dataset.sub + ' мин');
+    });
+
+    $('addCustom').addEventListener('click', function () {
+      var n = parseInt($('customMin').value, 10);
+      if (!(n >= 1 && n <= 600)) { toast('Введите от 1 до 600 минут', true); return; }
+      act(api('POST', '/api/time/add', { minutes: n, user: curUser }), 'Добавлено ' + n + ' мин');
+    });
+
+    $('subCustom').addEventListener('click', function () {
+      var n = parseInt($('customMin').value, 10);
+      if (!(n >= 1 && n <= 600)) { toast('Введите от 1 до 600 минут', true); return; }
+      act(api('POST', '/api/time/sub', { minutes: n, user: curUser }), 'Отнято ' + n + ' мин');
+    });
+
+    $('setLimitBtn').addEventListener('click', function () {
+      var n = parseInt($('limitMin').value, 10);
+      if (!(n >= 0 && n <= 1440)) { toast('Введите от 0 до 1440 минут', true); return; }
+      act(api('POST', '/api/limit/set', { minutes: n, user: curUser }), 'Лимит сохранён: ' + n + ' мин');
+    });
+
+    $('enabledToggle').addEventListener('change', function () {
+      var on = $('enabledToggle').checked;
+      act(api('POST', '/api/enabled/set', { enabled: on, user: curUser }), on ? 'Контроль включён' : 'Контроль выключен');
+    });
+
+    // ---- Расписание ----
+    $('saveSchedule').addEventListener('click', function () {
+      var days = [];
+      var boxes = document.querySelectorAll('#schedDays input');
+      for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) days.push(boxes[i].value);
+      if (!days.length) { toast('Выберите хотя бы один день', true); return; }
+      act(api('POST', '/api/schedule/set', {
+        start: $('schedStart').value, end: $('schedEnd').value, days: days,
+        enabled: $('schedEnabled').checked, user: curUser
+      }), 'Расписание сохранено');
+    });
+
+    // ---- Приложения ----
+    $('tab-apps').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.unblockApp) {
+        act(api('POST', '/api/apps/unblock', { id: btn.dataset.unblockApp, user: curUser }), 'Приложение разблокировано');
+      } else if (btn.dataset.resetLimit) {
+        act(api('POST', '/api/apps/limit/reset', { id: btn.dataset.resetLimit, user: curUser }), 'Счётчик сброшен');
+      } else if (btn.dataset.removeLimit) {
+        if (!confirm('Снять лимит с приложения?')) return;
+        act(api('POST', '/api/apps/limit/remove', { id: btn.dataset.removeLimit, user: curUser }), 'Лимит снят');
+      } else if (btn.dataset.killApp) {
+        if (!confirm('Закрыть «' + btn.dataset.killApp + '» сейчас?')) return;
+        act(api('POST', '/api/apps/kill', { process: btn.dataset.killApp, user: curUser }), 'Приложение закрыто');
+      } else if (btn.dataset.blockApp) {
+        act(api('POST', '/api/apps/block', { process: btn.dataset.blockApp, user: curUser }), 'Заблокировано: ' + btn.dataset.blockApp);
+      } else if (btn.dataset.limitApp) {
+        var raw = prompt('Сколько минут в день разрешить для «' + btn.dataset.limitApp + '»?', '30');
+        if (raw === null) return;
+        var n = parseInt(raw, 10);
+        if (!(n >= 1 && n <= 1440)) { toast('Введите от 1 до 1440 минут', true); return; }
+        act(api('POST', '/api/apps/limit/set', { process: btn.dataset.limitApp, minutes: n, user: curUser }), 'Лимит на приложение: ' + n + ' мин');
+      }
+    });
+
+    $('addAppLimit').addEventListener('click', function () {
+      var pattern = $('limitPattern').value.trim();
+      var n = parseInt($('limitMinutes').value, 10);
+      if (!pattern) { toast('Укажите процесс', true); return; }
+      if (!(n >= 1 && n <= 1440)) { toast('Введите от 1 до 1440 минут', true); return; }
+      act(api('POST', '/api/apps/limit/set', { process: pattern, minutes: n, user: curUser }), 'Лимит добавлен: ' + pattern + ' — ' + n + ' мин');
+    });
+
+    $('loadApps').addEventListener('click', loadRunningApps);
+
+    // ---- Сайты ----
+    $('tab-sites').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.unblockSite) {
+        act(api('POST', '/api/sites/unblock', { domain: btn.dataset.unblockSite }), 'Сайт разблокирован: ' + btn.dataset.unblockSite);
+      }
+    });
+
+    $('blockSiteBtn').addEventListener('click', function () {
+      var domain = $('siteInput').value.trim();
+      if (!domain) { toast('Введите домен', true); return; }
+      act(api('POST', '/api/sites/block', { domain: domain }), 'Сайт заблокирован: ' + domain);
+      $('siteInput').value = '';
+    });
+
+    // ---- Экран ----
+    $('lockBtn').addEventListener('click', function () {
+      act(api('POST', '/api/screen/lock', { user: curUser }), 'Экран заблокирован');
+    });
+
+    $('logoutSessionBtn').addEventListener('click', function () {
+      if (!confirm('Завершить сеанс пользователя ' + curUser + '?')) return;
+      act(api('POST', '/api/power', { action: 'logout', user: curUser }), 'Сеанс завершён');
+    });
+
+    $('shotBtn').addEventListener('click', takeShot);
+
+    // ---- Питание ----
+    $('shutdownBtn').addEventListener('click', function () {
+      if (!confirm('Выключить ноутбук?')) return;
+      act(api('POST', '/api/power', { action: 'shutdown' }), 'Команда выключения отправлена');
+    });
+
+    $('rebootBtn').addEventListener('click', function () {
+      if (!confirm('Перезагрузить ноутбук?')) return;
+      act(api('POST', '/api/power', { action: 'reboot' }), 'Команда перезагрузки отправлена');
+    });
+
+    $('logoutBtn2').addEventListener('click', function () {
+      if (!confirm('Завершить сеанс пользователя ' + curUser + '?')) return;
+      act(api('POST', '/api/power', { action: 'logout', user: curUser }), 'Сеанс завершён');
+    });
+
+    setInterval(function () {
+      if (!token || document.hidden || $('app').classList.contains('hidden')) return;
+      updatePing();
+      if (tab === 'overview') refreshStatus().catch(function () {});
+    }, 20000);
+  }
+
+  $('schedDays').innerHTML = DAYS.map(function (pair) {
+    return '<label class="day"><input type="checkbox" value="' + pair[0] + '"><span>' + pair[1] + '</span></label>';
+  }).join('');
+
+  bind();
+
+  if (token) {
+    boot().catch(function (e) {
+      if (String(e.message) !== 'unauthorized') showLogin('Не удалось подключиться: ' + e.message);
+    });
+  } else {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>
