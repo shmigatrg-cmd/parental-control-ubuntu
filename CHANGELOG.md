@@ -7,6 +7,8 @@
   Bearer-токену (токен хранится в браузере).
 - Новые эндпоинты: `/api/enabled/set`, `/api/apps/unblock`,
   `/api/apps/limit/set|remove|reset`, `/api/sites/unblock`.
+- Проверено на реальных устройствах: Homedroid 2.1.1 и Ubuntu-ноутбук, LAN и
+  Tailscale (API, веб-интерфейс, subnet route к ноутбуку); `tools/smoke.py` — 8 проверок.
 
 ## 1.9.0 — 2027-01-01
 
