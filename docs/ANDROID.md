@@ -63,8 +63,8 @@ APK из репозитория подписан постоянным ключо
 4. Перекиньте APK на телефон (кабель, облако, Telegram «в сохранённые») и установите,
    разрешив установку из неизвестных источников.
 
-Workflow лежит в `.github/workflows/android-build.yml`, ставит JDK 17, Android SDK и
-Gradle 8.11.1 — локально ничего не нужно.
+Workflow лежит в `.github/workflows/android-build.yml`, ставит JDK 17 и Gradle 8.11.1,
+Android SDK берёт из образа ubuntu-latest — локально ничего не нужно.
 
 ### Подпись в GitHub Actions
 

@@ -1,0 +1,18 @@
+{
+  "id": "hd-pcu",
+  "name": "HD-PCU",
+  "version": "0.1.0",
+  "description": "HTTP-API для управления parental-agent на ноутбуке Ubuntu по SSH",
+  "port": 8787,
+  "listen_host": "0.0.0.0",
+  "health": "/api/ping",
+  "run": ["/usr/bin/python3", "/opt/hd-pcu/server.py"],
+  "install": "apk add --no-cache python3 py3-paramiko",
+  "env": {
+    "HD_PCU_CONFIG": "/var/lib/hd-pcu/config.json",
+    "HD_PCU_DATA": "/var/lib/hd-pcu"
+  },
+  "data": ["/var/lib/hd-pcu"],
+  "files": "/opt/hd-pcu",
+  "auth": "bearer"
+}

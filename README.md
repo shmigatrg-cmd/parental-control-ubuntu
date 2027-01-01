@@ -81,7 +81,7 @@ whoami               # логин администратора
 
 ### 2. Телефон: получить APK
 
-Готовый APK уже собран: **[apk/parental-control-1.1.0-debug.apk](apk/parental-control-1.1.0-debug.apk)** —
+Готовый APK уже собран: **[apk/parental-control-1.7.0-debug.apk](apk/parental-control-1.7.0-debug.apk)** —
 можно сразу перекинуть на телефон и установить (см. [docs/ANDROID.md](docs/ANDROID.md)).
 Сборка подписана постоянным ключом проекта, поэтому следующие версии будут ставиться
 поверх неё как обновление.

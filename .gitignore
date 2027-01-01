@@ -7,6 +7,10 @@ android/.idea/
 android/*.iml
 android/captures/
 
+# Python
+__pycache__/
+*.pyc
+
 # Локальный ключ подписи — не публикуется
 android/app/keystore/
 

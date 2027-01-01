@@ -15,20 +15,32 @@
 
 Все команды печатают ровно один JSON-объект в stdout и завершаются с кодом
 0 (успех) или 1 (ошибка). Именно этот JSON читает Android-приложение.
+
+Для плагина HD-PCU (с 1.6.0):
+    sudo pctl --envelope status --user kid
+    sudo pctl --audit-log --envelope batch --commands "status --user kid,version"
+    sudo pctl --envelope setup-access --user pcu --key "ssh-ed25519 AAAA..."
+    --envelope — конверт {ok, data, error, code}, --audit-log — аудит-лог вызовов.
+    Контракт: docs/API.md.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
+import getpass
 import hashlib
+import io
 import json
 import os
 import re
+import shlex
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from contextlib import contextmanager
@@ -45,7 +57,7 @@ try:  # только POSIX
 except ImportError:  # pragma: no cover
     pwd = None
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 # --------------------------------------------------------------------------
 # Пути и константы
@@ -57,6 +69,13 @@ STATE_DIR = Path(_DEV_STATE_DIR) if _DEV_STATE_DIR else Path("/var/lib/parental"
 STATE_FILE = STATE_DIR / "state.json"
 LOCK_FILE = STATE_DIR / "state.lock"
 HOSTS_FILE = Path(os.environ.get("PCTL_HOSTS_FILE", "/etc/hosts"))
+
+# Конверт ответа и аудит (включаются глобальными флагами --envelope / --audit-log).
+ENVELOPE = False
+AUDIT_ENABLED = False
+AUDIT_FILE = os.environ.get("PCTL_AUDIT_LOG") or "/var/log/parental/audit.log"
+AUDIT_COMMAND = ""
+AUDIT_ARGV = []
 
 # Наличие PCTL_STATE_DIR включает "режим разработки": без root и без systemd.
 DEV_MODE = bool(_DEV_STATE_DIR)
@@ -99,17 +118,95 @@ def today_str() -> str:
     return date.today().isoformat()
 
 
-def emit(payload: dict, code: int = 0) -> None:
-    """Печатает JSON и завершает процесс."""
+def _audit_client() -> str:
+    """Адрес клиента SSH. sudo чистит окружение, поэтому ищем SSH_CONNECTION у предков."""
+    conn = os.environ.get("SSH_CONNECTION") or ""
+    if conn:
+        return conn.split()[0]
     try:
-        sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        pid = os.getpid()
+        for _ in range(6):
+            with open("/proc/%d/stat" % pid, "rb") as handle:
+                stat = handle.read().decode("ascii", "replace")
+            pid = int(stat.rsplit(")", 1)[1].split()[1])
+            if pid <= 1:
+                break
+            with open("/proc/%d/environ" % pid, "rb") as handle:
+                environ = handle.read().split(b"\0")
+            for item in environ:
+                if item.startswith(b"SSH_CONNECTION="):
+                    return item.split(b"=", 1)[1].decode("utf-8", "replace").split()[0]
+    except (OSError, ValueError, IndexError):
+        pass
+    return ""
+
+
+def _audit_write(payload: dict, exit_code: int) -> None:
+    """Пишет одну JSON-строку в аудит-лог; ошибки логирования не ломают команду."""
+    if not AUDIT_ENABLED:
+        return
+    try:
+        entry = {
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "user": os.environ.get("SUDO_USER") or getpass.getuser(),
+            "command": AUDIT_COMMAND,
+            "argv": list(AUDIT_ARGV),
+            "ok": bool(payload.get("ok")),
+            "error": payload.get("error") or "",
+            "code": payload.get("code"),
+            "exit": exit_code,
+            "client": _audit_client(),
+        }
+        path = Path(AUDIT_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if path.exists() and path.stat().st_size > 2 * 1024 * 1024:
+                os.replace(str(path), str(path) + ".1")
+        except OSError:
+            pass
+        line = json.dumps(entry, ensure_ascii=False) + "\n"
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, line.encode("utf-8"))
+        finally:
+            os.close(fd)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+    except Exception:
+        sys.stderr.write("pctl: не удалось записать аудит-лог\n")
+
+
+def emit(payload: dict, code: int = 0) -> None:
+    """Печатает JSON и завершает процесс.
+
+    Без --envelope вывод прежний (его читает Android-приложение).
+    С --envelope ответ оборачивается в {ok, data, error, code}.
+    """
+    result = payload
+    if ENVELOPE:
+        if payload.get("ok"):
+            data = {k: v for k, v in payload.items() if k not in ("ok", "error", "code")}
+            result = {"ok": True, "data": data, "error": None, "code": None}
+        else:
+            result = {
+                "ok": False,
+                "data": None,
+                "error": payload.get("error"),
+                "code": payload.get("code", 500),
+            }
+    try:
+        _audit_write(payload, code)
+        sys.stdout.write(json.dumps(result, ensure_ascii=False) + "\n")
         sys.stdout.flush()
     finally:
         raise SystemExit(code)
 
 
-def fail(message: str, code: int = 1) -> None:
-    emit({"ok": False, "error": message, "version": VERSION}, code)
+def fail(message: str, code: int = 1, error_code: int = 400) -> None:
+    """Ошибка: code — код выхода процесса, error_code — семантический код в JSON."""
+    emit({"ok": False, "error": message, "code": error_code, "version": VERSION}, code)
 
 
 def clamp(value, low, high):
@@ -349,7 +446,7 @@ def ensure_account(name):
     if pwd is None:
         return
     if pwd_row(name) is None:
-        fail("На компьютере нет учётной записи «%s»" % name)
+        fail("На компьютере нет учётной записи «%s»" % name, error_code=404)
 
 
 def mutate(args_user, fn):
@@ -1243,7 +1340,7 @@ def cmd_reset_app_limit(args):
     def apply(state, rec, user):
         item = find_app_limit(rec, limit_id)
         if item is None:
-            fail("Нет такого лимита: %s" % limit_id)
+            fail("Нет такого лимита: %s" % limit_id, error_code=404)
         item["used_min"] = 0.0
         item["used_date"] = today_str()
         add_event(rec, "Счётчик «%s» сброшен" % (item.get("label") or limit_id))
@@ -1257,7 +1354,7 @@ def cmd_running_apps(args):
     if not args.user:
         fail("Укажите --user")
     if pwd_row(args.user) is None:
-        fail("Нет такой учётной записи: %s" % args.user)
+        fail("Нет такой учётной записи: %s" % args.user, error_code=404)
     emit({"ok": True, "user": args.user, "apps": running_apps(args.user)})
 
 
@@ -1266,7 +1363,7 @@ def cmd_kill_app(args):
         fail("Укажите --user")
     result = kill_app_processes(args.user, args.pid)
     if not result.get("ok"):
-        fail(result.get("error") or "не удалось закрыть приложение")
+        fail(result.get("error") or "не удалось закрыть приложение", error_code=404)
 
     with state_lock():
         state = load_state()
@@ -1288,7 +1385,7 @@ def cmd_screenshot(args):
         fail("Укажите --user")
     path, how = capture_screen(args.user)
     if not path:
-        fail("Не удалось снять экран: %s" % how)
+        fail("Не удалось снять экран: %s" % how, error_code=502)
 
     final, mime = shrink_screenshot(path)
     payload = b""
@@ -1296,7 +1393,7 @@ def cmd_screenshot(args):
         with open(final, "rb") as handle:
             payload = handle.read()
     except OSError as exc:
-        fail("Не удалось прочитать снимок: %s" % exc)
+        fail("Не удалось прочитать снимок: %s" % exc, error_code=500)
     finally:
         for item in (path, final):
             try:
@@ -1305,7 +1402,7 @@ def cmd_screenshot(args):
                 pass
 
     if not payload:
-        fail("Снимок экрана получился пустым")
+        fail("Снимок экрана получился пустым", error_code=500)
 
     emit({
         "ok": True,
@@ -1371,7 +1468,7 @@ def cmd_install_tools(args):
 def cmd_block_site(args):
     domain = normalize_domain(args.domain)
     if not domain:
-        fail("Некорректный домен: %s" % args.domain)
+        fail("Некорректный домен: %s" % args.domain, error_code=400)
     with state_lock():
         state = load_state()
         sites = state.setdefault("sites", [])
@@ -1380,7 +1477,7 @@ def cmd_block_site(args):
             save_state(state)
     ok, error = write_hosts(state.get("sites") or [])
     if not ok:
-        fail("Не удалось обновить /etc/hosts: %s" % error)
+        fail("Не удалось обновить /etc/hosts: %s" % error, error_code=500)
     emit({"ok": True, "message": "Сайт заблокирован: %s" % domain, "sites": sorted(state.get("sites") or [])})
 
 
@@ -1393,18 +1490,18 @@ def cmd_unblock_site(args):
         save_state(state)
     ok, error = write_hosts(sites)
     if not ok:
-        fail("Не удалось обновить /etc/hosts: %s" % error)
+        fail("Не удалось обновить /etc/hosts: %s" % error, error_code=500)
     emit({"ok": True, "message": "Сайт разблокирован", "sites": sorted(sites)})
 
 
 def cmd_power(args):
     action = (args.action or "").strip().lower()
     if action not in ("shutdown", "reboot"):
-        fail("action должен быть shutdown или reboot")
+        fail("action должен быть shutdown или reboot", error_code=400)
     command = "poweroff" if action == "shutdown" else "reboot"
     code, out, err = _sh(["systemctl", "--no-block", command], timeout=20)
     if code != 0:
-        fail("Не удалось выполнить %s: %s" % (command, err or out))
+        fail("Не удалось выполнить %s: %s" % (command, err or out), error_code=502)
     emit({"ok": True, "message": "Компьютер выключается" if action == "shutdown" else "Компьютер перезагружается"})
 
 
@@ -1595,7 +1692,7 @@ def tick(interval):
 
 def cmd_daemon(args):
     if not DEV_MODE and (pwd is None or os.geteuid() != 0):
-        fail("Демон нужно запускать от root")
+        fail("Демон нужно запускать от root", error_code=403)
     interval = int(clamp(int(args.interval or 20), 5, 300))
     sys.stderr.write("pctl daemon: интервал %d с, состояние %s\n" % (interval, STATE_DIR))
     sys.stderr.flush()
@@ -1614,6 +1711,241 @@ def cmd_daemon(args):
 
 
 # --------------------------------------------------------------------------
+# ping / batch / доступ по SSH-ключу (для HD-PCU)
+# --------------------------------------------------------------------------
+
+def cmd_ping(args):
+    """Быстрая проверка связи: без чтения состояния и системных вызовов."""
+    emit({"ok": True, "service": "pctl", "version": VERSION, "hostname": socket.gethostname()})
+
+
+BATCH_FORBIDDEN = {"batch", "daemon"}
+
+
+def _run_inner(raw_cmd: str) -> dict:
+    """Выполняет одну команду внутри batch, перехватывая её JSON-вывод."""
+    global ENVELOPE, AUDIT_ENABLED, AUDIT_COMMAND, AUDIT_ARGV
+    item = {"command": raw_cmd, "ok": False, "data": None, "error": None, "code": None}
+    try:
+        tokens = shlex.split(raw_cmd)
+    except ValueError:
+        item.update({"error": "не удалось разобрать команду", "code": 400})
+        return item
+    if not tokens:
+        item.update({"error": "пустая команда", "code": 400})
+        return item
+    if tokens[0] in BATCH_FORBIDDEN:
+        item.update({"error": "команда %s запрещена внутри batch" % tokens[0], "code": 400})
+        return item
+
+    saved = (ENVELOPE, AUDIT_ENABLED, AUDIT_COMMAND, AUDIT_ARGV)
+    out = io.StringIO()
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                main(["--envelope"] + tokens)
+            except SystemExit:
+                pass
+    finally:
+        ENVELOPE, AUDIT_ENABLED, AUDIT_COMMAND, AUDIT_ARGV = saved
+
+    text = out.getvalue().strip()
+    payload = None
+    if text.startswith("{"):
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            payload = None
+    if isinstance(payload, dict) and "ok" in payload:
+        item.update({
+            "ok": bool(payload.get("ok")),
+            "data": payload.get("data"),
+            "error": payload.get("error"),
+            "code": payload.get("code"),
+        })
+        return item
+    reason = (err.getvalue() or text or "нет ответа").strip()
+    if "error:" in reason:
+        reason = reason.split("error:", 1)[1].strip()
+    reason = reason.splitlines()[0] if reason else "нет ответа"
+    if "(choose from" in reason:
+        reason = reason.split("(choose from", 1)[0].strip()
+    item.update({"error": reason[:200], "code": 400})
+    return item
+
+
+def cmd_batch(args):
+    commands = []
+    if args.stdin or not args.commands:
+        if not args.stdin and sys.stdin.isatty():
+            fail("Укажите --commands или передайте команды в stdin", error_code=400)
+        raw = sys.stdin.read()
+        if raw.strip():
+            try:
+                data = json.loads(raw)
+                if isinstance(data, list):
+                    commands = [str(item) for item in data]
+                elif isinstance(data, str):
+                    commands = [data]
+            except ValueError:
+                commands = [line.strip() for line in raw.splitlines() if line.strip()]
+    else:
+        commands = [part.strip() for part in args.commands.split(",") if part.strip()]
+
+    if not commands:
+        fail("Нет команд для выполнения", error_code=400)
+    if len(commands) > 50:
+        fail("Слишком много команд в batch (максимум 50)", error_code=400)
+    emit({"ok": True, "results": [_run_inner(cmd) for cmd in commands]})
+
+
+SSH_KEY_TYPES = (
+    "ssh-ed25519",
+    "ssh-rsa",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+)
+
+
+def _key_fingerprint(blob_b64: str) -> str:
+    try:
+        raw = base64.b64decode(blob_b64.encode("ascii"), validate=True)
+    except Exception:
+        return ""
+    return "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode("ascii").rstrip("=")
+
+
+def _pubkey_auth_mode() -> str:
+    code, out, _err = _sh(["sshd", "-T"], timeout=10)
+    if code != 0:
+        return "unknown"
+    for line in out.splitlines():
+        if line.lower().startswith("pubkeyauthentication "):
+            return line.split()[-1].strip().lower()
+    return "unknown"
+
+
+def cmd_setup_access(args):
+    """SSH-доступ по ключу: пользователь, authorized_keys и sudoers только на pctl."""
+    user = (args.user or "").strip()
+    if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", user):
+        fail("Некорректное имя пользователя: %s" % user, error_code=400)
+    parts = (args.key or "").strip().split()
+    if len(parts) < 2 or parts[0] not in SSH_KEY_TYPES:
+        fail("Ожидается публичный ключ вида «ssh-ed25519 AAAA... [комментарий]»", error_code=400)
+    key_type, key_blob = parts[0], parts[1]
+    key_comment = " ".join(parts[2:])
+    fingerprint = _key_fingerprint(key_blob)
+    if not fingerprint:
+        fail("Публичный ключ повреждён (не base64)", error_code=400)
+    from_addr = (getattr(args, "from_addr", "") or "").strip()
+    if from_addr and not re.match(r"^[0-9A-Za-z.:,\-/ ]+$", from_addr):
+        fail("Некорректный адрес в --from", error_code=400)
+    if pwd is None or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        fail("Нужны права root: запустите через sudo", error_code=403)
+
+    created_user = False
+    row = pwd_row(user)
+    if row is None:
+        code, out, err = _sh(["useradd", "-m", "-s", "/bin/bash", user], timeout=30)
+        if code != 0:
+            fail(
+                "Не удалось создать пользователя %s: %s" % (user, (err or out).strip()[:200]),
+                error_code=500,
+            )
+        created_user = True
+        row = pwd_row(user)
+        if row is None:
+            fail("Пользователь создан, но не найден: %s" % user, error_code=500)
+
+    home = Path(row.pw_dir)
+    ssh_dir = home / ".ssh"
+    try:
+        ssh_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(ssh_dir, 0o700)
+        os.chown(ssh_dir, row.pw_uid, row.pw_gid)
+    except OSError as exc:
+        fail("Не удалось подготовить %s: %s" % (ssh_dir, exc), error_code=500)
+
+    auth_file = ssh_dir / "authorized_keys"
+    try:
+        existing = auth_file.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        existing = ""
+    except OSError as exc:
+        fail("Не удалось прочитать %s: %s" % (auth_file, exc), error_code=500)
+
+    prefix = 'from="%s"' % from_addr if from_addr else ""
+    key_line = " ".join(part for part in (prefix, key_type, key_blob, key_comment) if part)
+    already = any(key_blob in line for line in existing.splitlines())
+    added = False
+    if not already:
+        content = existing
+        if content and not content.endswith("\n"):
+            content += "\n"
+        content += key_line + "\n"
+        try:
+            auth_file.write_text(content, encoding="utf-8")
+            os.chmod(auth_file, 0o600)
+            os.chown(auth_file, row.pw_uid, row.pw_gid)
+        except OSError as exc:
+            fail("Не удалось записать authorized_keys: %s" % exc, error_code=500)
+        added = True
+
+    sudoers_written = False
+    sudoers_path = Path("/etc/sudoers.d/parental-plugin")
+    if not getattr(args, "no_sudoers", False):
+        allowed = []
+        for candidate in (
+            "/opt/parental/pctl.py",
+            "/opt/parental/pctl",
+            "/usr/local/bin/pctl",
+            str(Path(__file__).resolve()),
+        ):
+            if candidate not in allowed:
+                allowed.append(candidate)
+        content = (
+            "# HD-PCU: удалённое управление parental-agent (только pctl)\n"
+            "%s ALL=(root) NOPASSWD: %s\n" % (user, ", ".join(allowed))
+        )
+        fd, tmp_name = tempfile.mkstemp(prefix="pctl-sudoers-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            code, out, err = _sh(["visudo", "-cf", tmp_name], timeout=10)
+            if code != 0:
+                fail(
+                    "Проверка sudoers не прошла: %s" % (err or out).strip()[:200],
+                    error_code=500,
+                )
+            os.chmod(tmp_name, 0o440)
+            os.replace(tmp_name, str(sudoers_path))
+            sudoers_written = True
+        except OSError as exc:
+            fail("Не удалось записать %s: %s" % (sudoers_path, exc), error_code=500)
+        finally:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+    emit({
+        "ok": True,
+        "message": "Доступ по ключу настроен" if added else "Ключ уже был установлен",
+        "user": user,
+        "created_user": created_user,
+        "key_added": added,
+        "key_fingerprint": fingerprint,
+        "authorized_keys": str(auth_file),
+        "sudoers": str(sudoers_path) if sudoers_written else None,
+        "sudoers_skipped": bool(getattr(args, "no_sudoers", False)),
+        "pubkey_authentication": _pubkey_auth_mode(),
+    })
+
+
+# --------------------------------------------------------------------------
 # Разбор аргументов
 # --------------------------------------------------------------------------
 
@@ -1624,6 +1956,16 @@ def build_parser():
     )
     parser.add_argument("--state-dir", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version="pctl " + VERSION)
+    parser.add_argument(
+        "--envelope",
+        action="store_true",
+        help="обернуть ответ в {ok, data, error, code} (для HD-PCU; Android читает обычный формат)",
+    )
+    parser.add_argument(
+        "--audit-log",
+        action="store_true",
+        help="писать вызовы в аудит-лог (путь: PCTL_AUDIT_LOG, иначе /var/log/parental/audit.log)",
+    )
     sub = parser.add_subparsers(dest="command", metavar="КОМАНДА")
 
     item = sub.add_parser("status", help="текущее состояние")
@@ -1730,6 +2072,25 @@ def build_parser():
     item = sub.add_parser("version", help="версия")
     item.set_defaults(func=cmd_version)
 
+    item = sub.add_parser("ping", help="быстрая проверка связи")
+    item.set_defaults(func=cmd_ping)
+
+    item = sub.add_parser("batch", help="выполнить несколько команд за один вызов")
+    item.add_argument(
+        "--commands",
+        default="",
+        help='команды через запятую, например "status,running-apps --user kid"',
+    )
+    item.add_argument("--stdin", action="store_true", help="читать JSON-массив команд из stdin")
+    item.set_defaults(func=cmd_batch)
+
+    item = sub.add_parser("setup-access", help="SSH-доступ по ключу: authorized_keys и sudoers только на pctl")
+    item.add_argument("--user", required=True)
+    item.add_argument("--key", required=True, help="публичный ключ: ssh-ed25519 AAAA... [комментарий]")
+    item.add_argument("--from", dest="from_addr", default="", help="ограничить адрес в authorized_keys (from=)")
+    item.add_argument("--no-sudoers", action="store_true", help="не трогать sudoers")
+    item.set_defaults(func=cmd_setup_access)
+
     item = sub.add_parser("daemon", help="цикл контроля (systemd)")
     item.add_argument("--interval", type=int, default=20)
     item.set_defaults(func=cmd_daemon)
@@ -1738,13 +2099,19 @@ def build_parser():
 
 
 def main(argv=None):
+    global ENVELOPE, AUDIT_ENABLED, AUDIT_COMMAND, AUDIT_ARGV
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
 
     parser = build_parser()
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     args = parser.parse_args(argv)
+    ENVELOPE = bool(getattr(args, "envelope", False))
+    AUDIT_ENABLED = bool(getattr(args, "audit_log", False))
+    AUDIT_COMMAND = getattr(args, "command", "") or ""
+    AUDIT_ARGV = raw_argv
     if getattr(args, "state_dir", None):
         configure_paths(args.state_dir)
     if not getattr(args, "func", None):
@@ -1753,7 +2120,7 @@ def main(argv=None):
 
     if args.command != "daemon":
         if not DEV_MODE and pwd is not None and hasattr(os, "geteuid") and os.geteuid() != 0:
-            fail("pctl нужно запускать через sudo (нужны права root)")
+            fail("pctl нужно запускать через sudo (нужны права root)", error_code=403)
 
     try:
         args.func(args)
@@ -1761,7 +2128,7 @@ def main(argv=None):
         raise
     except Exception as exc:  # pragma: no cover
         traceback.print_exc(file=sys.stderr)
-        fail("Внутренняя ошибка: %s" % exc)
+        fail("Внутренняя ошибка: %s" % exc, error_code=500)
     return 0
 
 
