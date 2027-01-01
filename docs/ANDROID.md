@@ -5,23 +5,24 @@
 
 ## Готовый APK
 
-Актуальная сборка: [`apk/parental-control-1.8.0-debug.apk`](../apk/parental-control-1.8.0-debug.apk)
+Актуальная сборка: [`apk/parental-control-1.9.0-debug.apk`](../apk/parental-control-1.9.0-debug.apk)
 (≈10,4 МБ).
 
-Что нового в 1.8.0: в APK встроен агент pctl 1.6.0 (команды `ping`, `batch`,
-конверт `--envelope`, аудит `--audit-log`, `setup-access`) и добавлен плагин
-HD-PCU для Homedroid (папка `HD-PCU/`).
+Что нового в 1.9.0: встроенный агент pctl 1.6.1 — исправлен `setup-access`
+(sudoers создаётся без `Invalid cross-device link`); плагин HD-PCU публикует
+образ на Alpine 3.25 (`python3` + `py3-paramiko` работают штатно). В 1.8.0
+появились агент 1.6.0 и сам HD-PCU.
 
 | Параметр | Значение |
 |---|---|
 | package | `com.parental.remote.debug` |
-| versionName | `1.8.0-debug`, versionCode 9 |
+| versionName | `1.9.0-debug`, versionCode 10 |
 | minSdk / targetSdk | 26 / 35 |
 | подпись | постоянный ключ проекта (`CN=Parental Control`); ключ в репозиторий не входит |
 | темы | Классическая (4 акцента), iOS, Кибер, Минимализм |
 | иконка | адаптивная + PNG для всех плотностей, из `1.jpeg` |
 | фон | `drawable-nodpi/app_background.jpg` (из `2.jpeg`), только в «Классической» и «Кибере» |
-| встроенный агент | `assets/pctl.py` (v1.6.0), `assets/install.sh` |
+| встроенный агент | `assets/pctl.py` (v1.6.1), `assets/install.sh` |
 
 Превью тем: [iOS](theme-ios.png), [Кибер](theme-cyber.png), [Минимализм](theme-minimal.png).
 

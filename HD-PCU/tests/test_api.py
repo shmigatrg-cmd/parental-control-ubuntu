@@ -25,7 +25,7 @@ class FakeClient:
         self.calls = []
         self.configured_flag = True
         self.agent_error = None
-        self.ping_data = {"service": "pctl", "version": "1.6.0", "hostname": "laptop"}
+        self.ping_data = {"service": "pctl", "version": "1.6.1", "hostname": "laptop"}
         self.apps = [
             {"pid": 1234, "name": "firefox", "pattern": "firefox", "cmd": "/usr/lib/firefox/firefox"},
             {"pid": 2345, "name": "minecraft", "pattern": "minecraft", "cmd": "java -jar minecraft.jar"},
@@ -150,7 +150,7 @@ class HttpApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(body["ok"])
         self.assertTrue(body["data"]["agent"]["reachable"])
-        self.assertEqual(body["data"]["agent"]["version"], "1.6.0")
+        self.assertEqual(body["data"]["agent"]["version"], "1.6.1")
 
     def test_ping_not_configured(self):
         self.client.configured_flag = False
@@ -418,11 +418,11 @@ class PctlClientContractTest(unittest.TestCase):
 
     def test_command_uses_envelope_and_audit(self):
         session = _Session(out=json.dumps({
-            "ok": True, "data": {"service": "pctl", "version": "1.6.0"}, "error": None, "code": None,
+            "ok": True, "data": {"service": "pctl", "version": "1.6.1"}, "error": None, "code": None,
         }))
         client = self.make_client(session)
         data = client.ping()
-        self.assertEqual(data["version"], "1.6.0")
+        self.assertEqual(data["version"], "1.6.1")
         self.assertEqual(
             session.commands[0],
             "sudo -n /opt/parental/pctl.py --envelope --audit-log ping",

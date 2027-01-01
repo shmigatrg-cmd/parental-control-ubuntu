@@ -228,7 +228,7 @@ class EndToEndTest(unittest.TestCase):
         status, body = self.call("GET", "/api/ping")
         self.assertEqual(status, 200)
         self.assertTrue(body["data"]["agent"]["reachable"], body)
-        self.assertEqual(body["data"]["agent"]["version"], "1.6.0")
+        self.assertEqual(body["data"]["agent"]["version"], "1.6.1")
         self.assertTrue(any(c.endswith("--envelope --audit-log ping") for c in self.laptop.commands), self.laptop.commands)
         self.assertTrue(all(c.startswith("sudo -n /opt/parental/pctl.py --envelope --audit-log ")
                             for c in self.laptop.commands))

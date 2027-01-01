@@ -1,12 +1,14 @@
 # Образ HD-PCU для Homedroid («Modules → Add container») и обычного Docker.
-FROM python:3.12-alpine
+# База — Alpine с тем же python3, для которого ставятся apk-пакеты py3-paramiko:
+# иначе пакеты оказываются в чужом site-packages и импорт cryptography/paramiko падает.
+FROM alpine:3.25
 
 ENV PYTHONUNBUFFERED=1 \
     HD_PCU_DATA=/var/lib/hd-pcu \
     HD_PCU_HOST=0.0.0.0 \
     HD_PCU_PORT=8787
 
-RUN apk add --no-cache py3-paramiko
+RUN apk add --no-cache python3 py3-paramiko py3-cryptography
 
 WORKDIR /opt/hd-pcu
 COPY server.py config.py pctl_client.py sshkey.py healthcheck.py module.json ./

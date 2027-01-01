@@ -16,7 +16,7 @@ android/app/keystore/
 
 # Готовые сборки: в репозитории только последняя
 apk/*
-!apk/parental-control-1.8.0-debug.apk
+!apk/parental-control-1.9.0-debug.apk
 
 # Личные заметки и служебные файлы
 AGENTS.md

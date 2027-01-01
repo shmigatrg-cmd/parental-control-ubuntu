@@ -57,7 +57,7 @@ try:  # только POSIX
 except ImportError:  # pragma: no cover
     pwd = None
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 
 # --------------------------------------------------------------------------
 # Пути и константы
@@ -1910,7 +1910,15 @@ def cmd_setup_access(args):
             "# HD-PCU: удалённое управление parental-agent (только pctl)\n"
             "%s ALL=(root) NOPASSWD: %s\n" % (user, ", ".join(allowed))
         )
-        fd, tmp_name = tempfile.mkstemp(prefix="pctl-sudoers-", suffix=".tmp")
+        # Временный файл — в том же каталоге, что и цель: os.replace атомарен
+        # только в пределах одной ФС, а /tmp и /etc часто на разных ФС (EXDEV).
+        try:
+            sudoers_path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=".parental-plugin-", suffix=".tmp", dir=str(sudoers_path.parent)
+            )
+        except OSError as exc:
+            fail("Не удалось подготовить %s: %s" % (sudoers_path, exc), error_code=500)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(content)

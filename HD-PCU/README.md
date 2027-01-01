@@ -55,7 +55,7 @@ HD-PCU/
 
 ## Что нужно
 
-- **Ноутбук** Ubuntu с `parental-agent` и агентом `pctl` **версии 1.6.0 или новее**
+- **Ноутбук** Ubuntu с `parental-agent` и агентом `pctl` **версии 1.6.1 или новее**
   (команды `--envelope`, `ping`, `batch`, `setup-access`, `--audit-log`) и работающим
   `sshd` (порт 22).
 - **Телефон** с Homedroid ([sudiptacmd/homedroid](https://github.com/sudiptacmd/homedroid));
@@ -66,9 +66,9 @@ HD-PCU/
 
 ## Установка
 
-### Шаг 1. Обновить агент на ноутбуке до 1.6.0
+### Шаг 1. Обновить агент на ноутбуке до 1.6.1
 
-Проще всего — поставить APK **1.8.0** из репозитория (в нём уже лежит `pctl` 1.6.0)
+Проще всего — поставить APK **1.9.0** из репозитория (в нём уже лежит `pctl` 1.6.1)
 и в приложении нажать **«Установить или обновить агент»**. Либо вручную на ноутбуке:
 
 ```bash
@@ -80,10 +80,10 @@ sudo bash /tmp/parental-control-ubuntu/server/install.sh
 
 ```bash
 sudo pctl --envelope ping
-# {"ok": true, "data": {"service": "pctl", "version": "1.6.0", "hostname": "…"}, …}
+# {"ok": true, "data": {"service": "pctl", "version": "1.6.1", "hostname": "…"}, …}
 ```
 
-Если версия ниже 1.6.0 — плагин её не примет (`agent_outdated`). Прежний `sshd`
+Если версия ниже 1.6.1 — плагин её не примет (`agent_outdated`). Прежний `sshd`
 менять не нужно.
 
 ### Шаг 2. Установить HD-PCU на телефон
@@ -212,7 +212,7 @@ TOKEN=$(cat /var/lib/hd-pcu/token)   # или тот, что сохранили
 curl -s -H "Authorization: Bearer $TOKEN" http://<ip-телефона>:8787/api/ping
 ```
 
-Ожидается `"agent": {"configured": true, "reachable": true, "version": "1.6.0"}`.
+Ожидается `"agent": {"configured": true, "reachable": true, "version": "1.6.1"}`.
 `configured: false` — не заданы `ssh_host`/ключ; `reachable: false` — смотрите
 `error` и раздел «Если что-то не работает». Затем:
 
@@ -281,8 +281,9 @@ python3 HD-PCU/tools/smoke.py --url http://<адрес>:8787 --token "$TOKEN" --
 | `502 ssh_auth_failed` | ключ не в `authorized_keys` или не тот пользователь | повторите `pctl setup-access` с актуальным публичным ключом; проверьте `ssh_user` (по умолчанию `pcu`) |
 | `502 host_key_changed` | SSH-ключ ноутбука сменился | проверьте `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` на ноутбуке и удалите запись из `$HD_PCU_DATA/known_hosts.json` |
 | `502 agent_missing` | нет `pctl` по `pctl_path` | установите агент (`sudo bash server/install.sh`) или укажите `HD_PCU_PCTL` |
-| `502 agent_outdated` | агент < 1.6.0 | обновите агент (шаг 1) |
+| `502 agent_outdated` | агент < 1.6.1 | обновите агент (шаг 1) |
 | `502 sudo_required` | нет NOPASSWD для pctl | выполните `sudo pctl setup-access --user pcu --key "…"` |
+| `setup-access` упал на записи sudoers: `Invalid cross-device link` | баг агента 1.6.0 при `/tmp` на другой ФС | обновите агент до 1.6.1 (APK 1.9.0) |
 | `500 key_error` | не создался SSH-ключ | смотрите лог модуля: нужна `cryptography` (ставится с `py3-paramiko`) |
 | число `400/404` в `code` | ошибка агента (параметры, нет пользователя/лимита) | смотрите текст `error`; проверьте `user` |
 | `404 not found` / `405` | нет такого эндпоинта / метода | сверьтесь с таблицей HTTP-API |
